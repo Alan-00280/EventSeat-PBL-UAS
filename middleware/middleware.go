@@ -98,6 +98,21 @@ func corsPolicy(allowedOrigin []string) fiber.Handler {
 	})
 }
 
+func RequirePermission(perms *helper.PermissionSet, permission string) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		actor, ok := helper.AuthUserFromFiber(c)
+		if !ok {
+			return helper.ErrUnauthorized("autentikasi diperlukan")
+		}
+
+		if !perms.HasPermission(actor.Role, permission) {
+			return helper.ErrForbidden("anda tidak memiliki izin untuk mengakses endpoint ini")
+		}
+
+		return c.Next()
+	}
+}
+
 // Middleware untuk melindungi endpoint yang rentan
 // digunakan: (belum terpakai)
 // func GeneralRateLimiter() fiber.Handler {
