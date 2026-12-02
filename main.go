@@ -71,6 +71,34 @@ func main() {
 	// APP VALIDATOR
 	appValidator := helper.NewValidator(passwordCommonSet)
 
+	// RBAC PERMISSION SET
+	permissionSet := helper.NewPermissionSet(map[string][]string{
+		helper.RoleAdmin: {
+			helper.PermUserList,
+			helper.PermUserReadAny,
+			helper.PermUserUpdateAny,
+			helper.PermUserDelete,
+			helper.PermRoleAssign,
+			helper.PermEventCreate,
+			helper.PermEventUpdateAny,
+			helper.PermEventDelete,
+			helper.PermRegistrationList,
+			helper.PermRegistrationRead,
+			helper.PermRegistrationIn,
+			helper.PermFeedbackReply,
+			helper.PermFeedbackModerate,
+			helper.PermQueueMonitor,
+		},
+		helper.RoleStaff: {
+			helper.PermEventCreate,
+			helper.PermEventUpdateAny,
+			helper.PermRegistrationList,
+			helper.PermRegistrationRead,
+			helper.PermRegistrationIn,
+			helper.PermFeedbackReply,
+		},
+	})
+
 	// REPO & SERVICES
 	userRepo := repository.NewUserRepository(pool)
 
@@ -83,12 +111,21 @@ func main() {
 		appValidator,
 	)
 
+	registrationRepo := repository.NewRegistrationRepository(pool)
+	registrationService := service.NewRegistrationService(
+		registrationRepo,
+		permissionSet,
+		appValidator,
+	)
+
 	// APP
 	deps := routes.Dependencies{
-		Pool:        pool,
-		Mongo:       mongoConn,
-		JWT:         jwtManager,
-		AuthService: authService,
+		Pool:                pool,
+		Mongo:               mongoConn,
+		JWT:                 jwtManager,
+		Permissions:         permissionSet,
+		AuthService:         authService,
+		RegistrationService: registrationService,
 	}
 
 	app := config.NewFiberApp(env, logger, deps)
@@ -118,5 +155,4 @@ func main() {
 	}
 
 	logger.Info("SERVER SHUTTED DOWN...")
-
 }
