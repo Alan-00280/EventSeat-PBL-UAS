@@ -7,10 +7,13 @@ import (
 
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/model"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type UserRepository interface {
+	// WithTx mengembalikan salinan repository yang menjalankan seluruh
+	// query-nya di dalam transaction tx.
+	WithTx(tx DBTX) UserRepository
+
 	FindAll(ctx context.Context, q model.ListQuery) ([]model.User, int, error)
 	FindByID(ctx context.Context, id int) (model.User, error)
 	FindByUsername(ctx context.Context, username string) (model.User, error)
@@ -26,8 +29,11 @@ var sortColumnUser = map[string]string{
 	"username":   "username",
 	"email":      "email",
 	"created_at": "created_at",
+	"updated_at": "updated_at",
 }
 
+// userColumns sengaja tidak memuat password: endpoint admin tidak perlu
+// (dan tidak boleh) mengembalikan hash password ke client.
 var userColumns string = "id, username, email, role, is_active, created_at"
 
 func buildFilterUser(q model.ListQuery) (string, []any) {
@@ -45,29 +51,33 @@ func buildFilterUser(q model.ListQuery) (string, []any) {
 		args = append(args, *q.IsActive)
 	}
 
-	if q.UserFilter != nil {
-		if q.UserFilter.Role != "" {
-			where += fmt.Sprintf(" AND role = $%d", len(args)+1)
-			args = append(args, q.UserFilter.Role)
-		}
+	if q.UserFilter != nil && q.UserFilter.Role != "" {
+		where += fmt.Sprintf(" AND role = $%d", len(args)+1)
+		args = append(args, q.UserFilter.Role)
 	}
 
 	return where, args
 }
 
 type UserPGRepository struct {
-	pool *pgxpool.Pool
+	db DBTX
 }
 
-func NewUserRepository(pool *pgxpool.Pool) UserRepository {
-	return &UserPGRepository{pool: pool}
+// NewUserRepository menerima DBTX. Pada main.go yang dikirim adalah pool,
+// sehingga repository bekerja di luar transaction sampai WithTx dipanggil.
+func NewUserRepository(db DBTX) UserRepository {
+	return &UserPGRepository{db: db}
+}
+
+func (r *UserPGRepository) WithTx(tx DBTX) UserRepository {
+	return &UserPGRepository{db: tx}
 }
 
 func (r *UserPGRepository) FindAll(ctx context.Context, q model.ListQuery) ([]model.User, int, error) {
 	where, args := buildFilterUser(q)
 
 	var total int
-	if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM users"+where, args...).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, "SELECT COUNT(*) FROM users"+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("[ERROR] count total user: %w", err)
 	}
 
@@ -76,20 +86,26 @@ func (r *UserPGRepository) FindAll(ctx context.Context, q model.ListQuery) ([]mo
 		direction = "DESC"
 	}
 
+	sortColumn, ok := sortColumnUser[q.Sort]
+	if !ok {
+		sortColumn = "created_at"
+	}
+
 	sqlText := fmt.Sprintf(
-		`SELECT %s FROM users %s ORDER BY %s %s LIMIT $%d OFFSET $%d`, userColumns, where, sortColumnUser[q.Sort], direction, len(args)+1, len(args)+2,
+		`SELECT %s FROM users %s ORDER BY %s %s LIMIT $%d OFFSET $%d`, userColumns, where, sortColumn, direction, len(args)+1, len(args)+2,
 	)
 	args = append(args, q.Limit, q.Offset())
 
-	rows, err := r.pool.Query(ctx, sqlText, args...)
+	rows, err := r.db.Query(ctx, sqlText, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("[ERROR] can't get rows from users: %w", err)
 	}
+	defer rows.Close()
 
 	result := []model.User{}
 	for rows.Next() {
-		var u model.User
-		if err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.IsActive, &u.CreatedAt); err != nil {
+		u, err := scanUser(rows)
+		if err != nil {
 			return nil, 0, fmt.Errorf("[ERROR] can't scan rows from users: %w", err)
 		}
 		result = append(result, u)
@@ -99,15 +115,14 @@ func (r *UserPGRepository) FindAll(ctx context.Context, q model.ListQuery) ([]mo
 		return nil, 0, fmt.Errorf("[ERROR] error query from users: %w", err)
 	}
 
-	return result, 0, nil
+	return result, total, nil
 }
 
 func (r *UserPGRepository) FindByID(ctx context.Context, id int) (model.User, error) {
-	result := model.User{}
-
 	query := fmt.Sprintf("SELECT %s FROM users WHERE id = $1", userColumns)
 
-	if err := r.pool.QueryRow(ctx, query, id).Scan(&result.ID, &result.Username, &result.Email, &result.Role, &result.IsActive, &result.CreatedAt); err != nil {
+	u, err := scanUser(r.db.QueryRow(ctx, query, id))
+	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return model.User{}, ErrNotFound
 		}
@@ -115,11 +130,21 @@ func (r *UserPGRepository) FindByID(ctx context.Context, id int) (model.User, er
 		return model.User{}, fmt.Errorf("[ERROR] can't get from users: %w", err)
 	}
 
-	return result, nil
+	return u, nil
 }
 
 func (r *UserPGRepository) Create(ctx context.Context, u model.User) (model.User, error) {
-	if err := r.pool.QueryRow(ctx, "INSERT INTO users (username, email, password, role) VALUES ($1, $2, $3, $4) RETURNING id, created_at", u.Username, u.Email, u.Password, u.Role).Scan(&u.ID, &u.CreatedAt); err != nil {
+	if u.Role == "" {
+		u.Role = "user"
+	}
+
+	err := r.db.QueryRow(ctx,
+		`INSERT INTO users (username, email, password, role, is_active)
+		 VALUES ($1, $2, $3, $4, $5)
+		 RETURNING id, is_active, created_at`,
+		u.Username, u.Email, u.Password, u.Role, u.IsActive,
+	).Scan(&u.ID, &u.IsActive, &u.CreatedAt)
+	if err != nil {
 		if isUniqueViolation(err) {
 			return model.User{}, ErrDuplicate
 		}
@@ -131,19 +156,29 @@ func (r *UserPGRepository) Create(ctx context.Context, u model.User) (model.User
 }
 
 func (r *UserPGRepository) Update(ctx context.Context, u model.User) (model.User, error) {
-	if err := r.pool.QueryRow(ctx, "UPDATE users SET username = $1, email = $2, is_active = $3 WHERE id = $4 RETURNING id, username, email, is_active, created_at", u.Username, u.Email, u.IsActive, u.ID).Scan(&u.ID, &u.Username, &u.Email, &u.IsActive, &u.CreatedAt); err != nil {
+	updated, err := scanUser(r.db.QueryRow(ctx,
+		`UPDATE users
+		 SET username = $1, email = $2, is_active = $3, updated_at = NOW()
+		 WHERE id = $4
+		 RETURNING id, username, email, role, is_active, created_at`,
+		u.Username, u.Email, u.IsActive, u.ID,
+	))
+	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return model.User{}, ErrNotFound
+		}
+		if isUniqueViolation(err) {
+			return model.User{}, ErrDuplicate
 		}
 
 		return model.User{}, fmt.Errorf("[ERROR] can't update user: %w", err)
 	}
 
-	return u, nil
+	return updated, nil
 }
 
 func (r *UserPGRepository) Delete(ctx context.Context, id int) error {
-	tag, err := r.pool.Exec(ctx, "DELETE FROM users WHERE id = $1", id)
+	tag, err := r.db.Exec(ctx, "DELETE FROM users WHERE id = $1", id)
 	if err != nil {
 		return fmt.Errorf("[ERROR] can't delete user: %w", err)
 	}
@@ -160,7 +195,7 @@ func (r *UserPGRepository) FindByUsername(
 ) (model.User, error) {
 	var u model.User
 
-	err := r.pool.QueryRow(ctx,
+	err := r.db.QueryRow(ctx,
 		`SELECT id, username, email, password, role, is_active, created_at FROM users WHERE LOWER(username) = LOWER($1)`, username,
 	).Scan(&u.ID, &u.Username, &u.Email, &u.Password, &u.Role,
 		&u.IsActive, &u.CreatedAt)
@@ -178,9 +213,13 @@ func (r *UserPGRepository) FindByUsername(
 func (r *UserPGRepository) UpdateRole(
 	ctx context.Context, id int, role string,
 ) (model.User, error) {
-	var u model.User
-
-	if err := r.pool.QueryRow(ctx, `UPDATE users SET role = $1 WHERE id = $2 RETURNING id, username, email, role, is_active, created_at `, role, id).Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.IsActive, &u.CreatedAt); err != nil {
+	updated, err := scanUser(r.db.QueryRow(ctx,
+		`UPDATE users SET role = $1, updated_at = NOW()
+		 WHERE id = $2
+		 RETURNING id, username, email, role, is_active, created_at`,
+		role, id,
+	))
+	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return model.User{}, ErrNotFound
 		}
@@ -188,7 +227,7 @@ func (r *UserPGRepository) UpdateRole(
 		return model.User{}, fmt.Errorf("[ERROR] can't update role user: %w", err)
 	}
 
-	return u, nil
+	return updated, nil
 }
 
 // FindAfterCursor mengambil satu halaman memakai keyset pagination.
@@ -202,6 +241,13 @@ func (r *UserPGRepository) UpdateRole(
 func (r *UserPGRepository) FindAfterCursor(
 	ctx context.Context, q model.CursorQuery,
 ) ([]model.User, error) {
+	if q.Limit < 1 {
+		q.Limit = 10
+	}
+	if q.Limit > 100 {
+		q.Limit = 100
+	}
+
 	args := []any{}
 	where := " WHERE 1=1 "
 
@@ -217,17 +263,15 @@ func (r *UserPGRepository) FindAfterCursor(
 		args = append(args, q.After.CreatedAt, q.After.ID)
 		where += fmt.Sprintf(" AND (created_at, id) < ($%d, $%d)", len(args)-1, len(args))
 	}
-	if q.UserFilter != nil {
-		if q.UserFilter.Role != "" {
-			where += fmt.Sprintf(" AND role = $%d", len(args)+1)
-			args = append(args, q.UserFilter.Role)
-		}
+	if q.UserFilter != nil && q.UserFilter.Role != "" {
+		where += fmt.Sprintf(" AND role = $%d", len(args)+1)
+		args = append(args, q.UserFilter.Role)
 	}
 
 	args = append(args, q.Limit+1)
 	query := fmt.Sprintf("SELECT %s FROM users%s ORDER BY created_at DESC, id DESC LIMIT $%d", userColumns, where, len(args))
 
-	rows, err := r.pool.Query(ctx, query, args...)
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("can't get users: %w", err)
 	}
@@ -248,10 +292,10 @@ func (r *UserPGRepository) FindAfterCursor(
 	return result, nil
 }
 
-func scanUser(rows pgx.Rows) (model.User, error) {
+func scanUser(row pgx.Row) (model.User, error) {
 	var u model.User
 
-	if err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.IsActive, &u.CreatedAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.IsActive, &u.CreatedAt); err != nil {
 		return model.User{}, err
 	}
 
