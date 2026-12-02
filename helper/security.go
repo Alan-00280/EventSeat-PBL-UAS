@@ -56,7 +56,10 @@ func NewPasswordCommonSet(path string) (*PasswordCommonSet, error) {
 // dummyHash dipakai ketika username tidak ditemukan, agar waktu tanggap
 // login tetap mirip dengan kasus password salah. Tanpa ini, selisih waktu
 // respons membocorkan username mana yang terdaftar (timing attack).
-var dummyHash = []byte("$2a$12$abcdede.4fYV4cZrTHuoDB.MvJzRn..01KYucHpKikuOEcCKKK")
+// Nilainya harus berupa hash bcrypt valid (60 karakter) agar
+// bcrypt.CompareHashAndPassword benar-benar menghitung ulang hash dan
+// membuang waktu yang setara dengan verifikasi password sungguhan.
+var dummyHash = []byte("$2a$12$Nxvf9wfbfmOtQ3AgGjrcve6ez/A7zgH2JaOdElVzWV6t2jarsZzXK")
 
 // HashPassword mengubah password plaintext menjadi hash bcrypt yang tidak
 // dapat dikembalikan ke bentuk aslinya. bcrypt menyisipkan salt acak ke dalam
