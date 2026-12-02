@@ -22,6 +22,21 @@ var (
 	// pendaftaran sehingga tidak boleh dihapus fisik.
 	ErrSessionHasTickets = errors.New("sesi masih memiliki pendaftaran")
 
+	// --- Sentinel domain registrasi (dipakai registration_repo) ---
+
 	// ErrSessionFull dipakai alur pendaftaran ketika kuota sesi habis.
-	ErrSessionFull = errors.New("kuota sesi sudah penuh")
+	ErrSessionFull = errors.New("kuota sesi telah habis")
+
+	// ErrEventNotOpen menolak pendaftaran pada event yang statusnya bukan open.
+	ErrEventNotOpen = errors.New("event tidak dalam status open")
+
+	// ErrAlreadyRegistered mencegah satu user memiliki dua tiket aktif
+	// pada sesi yang sama.
+	ErrAlreadyRegistered = errors.New("peserta sudah terdaftar pada sesi ini")
+
+	// ErrTicketCheckedIn menandai tiket yang sudah pernah dipakai check-in.
+	ErrTicketCheckedIn = errors.New("tiket sudah pernah digunakan untuk check-in")
+
+	// ErrTicketInvalid menandai tiket yang tidak aktif atau sudah dibatalkan.
+	ErrTicketInvalid = errors.New("tiket tidak aktif atau sudah dibatalkan")
 )

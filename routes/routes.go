@@ -16,10 +16,12 @@ type MongoPinger interface {
 }
 
 type Dependencies struct {
-	Pool        *pgxpool.Pool
-	Mongo       MongoPinger
-	JWT         *helper.JWTManager
-	AuthService *service.AuthService
+	Pool                *pgxpool.Pool
+	Mongo               MongoPinger
+	JWT                 *helper.JWTManager
+	Permissions         *helper.PermissionSet
+	AuthService         *service.AuthService
+	RegistrationService *service.RegistrationService
 }
 
 func Register(app *fiber.App, deps Dependencies) {
@@ -35,6 +37,22 @@ func Register(app *fiber.App, deps Dependencies) {
 	auth.Post("/refresh", deps.AuthService.Refresh)
 	auth.Post("/logout", deps.AuthService.Logout)
 	auth.Get("/me", middleware.RequireAuth(deps.JWT), deps.AuthService.Me)
+
+	// REGISTRATIONS, TICKETS, CHECK-IN & PARTICIPANTS
+	if deps.RegistrationService != nil {
+		requireAuth := middleware.RequireAuth(deps.JWT)
+
+		api.Post("/sessions/:id/register", requireAuth, deps.RegistrationService.RegisterSession)
+		api.Get("/sessions/:id/participants", requireAuth, middleware.RequirePermission(deps.Permissions, helper.PermRegistrationList), deps.RegistrationService.ListParticipants)
+
+		registrations := api.Group("/registrations", requireAuth)
+		registrations.Get("/mine", deps.RegistrationService.ListMine)
+		registrations.Get("/:id", deps.RegistrationService.GetByID)
+		registrations.Post("/:id/move", middleware.RequireJSON, deps.RegistrationService.MoveSession)
+		registrations.Delete("/:id", deps.RegistrationService.Cancel)
+
+		api.Post("/checkin", requireAuth, middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermRegistrationIn), deps.RegistrationService.CheckIn)
+	}
 }
 
 func healthCheck(pool *pgxpool.Pool, mongo MongoPinger) fiber.Handler {
