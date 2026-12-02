@@ -1,25 +1,27 @@
 package repository
 
-import (
-	"errors"
+import "errors"
 
-	"github.com/jackc/pgx/v5/pgconn"
-)
-
-// Setinel Errs
+// Sentinel error milik lapisan repository, bukan error milik pgx.
+// Lapisan service cukup mengenal error-error ini dan tidak perlu tahu
+// detail SQLSTATE yang dihasilkan PostgreSQL.
 var (
-	ErrNotFound         = errors.New("data not found")
-	ErrDuplicate        = errors.New("data already exists")
-	ErrNotEnrolled      = errors.New("tidak terdaftar di kelas ini")
-	ErrCourseFull       = errors.New("kuota kelas sudah penuh")
-	ErrVersionConflict  = errors.New("data sudah diubah pihak lain")
-	ErrQuotaBelowFilled = errors.New("kuota lebih kecil dari jumlah peserta")
-)
+	ErrNotFound  = errors.New("data tidak ditemukan")
+	ErrDuplicate = errors.New("data sudah ada")
 
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		return pgErr.Code == "23505"
-	}
-	return false
-}
+	// ErrVersionConflict dipakai Optimistic Locking: baris ada, tetapi
+	// kolom version sudah berubah karena pihak lain menyimpan lebih dulu.
+	ErrVersionConflict = errors.New("data sudah diubah pihak lain")
+
+	// ErrEventHasTickets menandai event yang masih memiliki riwayat
+	// pendaftaran. Penghapusan fisik ditolak (409 Conflict); gunakan
+	// soft cancellation lewat PATCH status = 'cancelled'.
+	ErrEventHasTickets = errors.New("event masih memiliki pendaftaran")
+
+	// ErrSessionHasTickets menandai sesi yang masih memiliki riwayat
+	// pendaftaran sehingga tidak boleh dihapus fisik.
+	ErrSessionHasTickets = errors.New("sesi masih memiliki pendaftaran")
+
+	// ErrSessionFull dipakai alur pendaftaran ketika kuota sesi habis.
+	ErrSessionFull = errors.New("kuota sesi sudah penuh")
+)
