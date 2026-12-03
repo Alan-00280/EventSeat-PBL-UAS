@@ -30,6 +30,20 @@ func TestPatchDTOValidation(t *testing.T) {
 		}
 	})
 
+	t.Run("patch user username dengan titik dan underscore", func(t *testing.T) {
+		valid := "raka.putra_01"
+		if errs := ValidateStruct(model.PatchUserRequest{Username: &valid}, *v); errs != nil {
+			t.Fatalf("username dengan titik/underscore seharusnya valid, dapat: %v", errs)
+		}
+	})
+
+	t.Run("patch user username dengan tanda hubung", func(t *testing.T) {
+		invalid := "raka-putra"
+		if errs := ValidateStruct(model.PatchUserRequest{Username: &invalid}, *v); errs == nil {
+			t.Fatal("username dengan tanda hubung seharusnya ditolak")
+		}
+	})
+
 	t.Run("patch event kosong", func(t *testing.T) {
 		if errs := ValidateStruct(model.PatchEventRequest{}, *v); errs != nil {
 			t.Fatalf("patch kosong seharusnya lolos validasi, dapat: %v", errs)

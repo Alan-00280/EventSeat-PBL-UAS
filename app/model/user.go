@@ -14,21 +14,21 @@ type User struct {
 
 // POST
 type CreateUserRequest struct {
-	Username string `json:"username" validate:"required,min=3,max=30,alphanum"`
+	Username string `json:"username" validate:"required,min=3,max=30,username"`
 	Email    string `json:"email" validate:"required,email,max=120"`
 	Password string `json:"password" validate:"required,strongpassword,min=8,max=72,nospace"`
 }
 
 // PUT
 type ReplaceUserRequest struct {
-	Username string `json:"username" validate:"required,min=3,max=30,alphanum"`
+	Username string `json:"username" validate:"required,min=3,max=30,username"`
 	Email    string `json:"email" validate:"required,email,max=120"`
 	IsActive bool   `json:"is_active"`
 }
 
 // PATCH
 type PatchUserRequest struct {
-	Username *string `json:"username,omitempty" validate:"omitempty,min=3,max=30,alphanum"`
+	Username *string `json:"username,omitempty" validate:"omitempty,min=3,max=30,username"`
 	Email    *string `json:"email,omitempty" validate:"omitempty,email,max=120"`
 	IsActive *bool   `json:"is_active,omitempty"`
 }
