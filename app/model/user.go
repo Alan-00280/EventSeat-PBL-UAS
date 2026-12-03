@@ -28,8 +28,8 @@ type ReplaceUserRequest struct {
 
 // PATCH
 type PatchUserRequest struct {
-	Username *string `json:"username,omitempty" validate:"omitnil,min=3,max=30,alphanum"`
-	Email    *string `json:"email,omitempty" validate:"omitnil,email,max=120"`
+	Username *string `json:"username,omitempty" validate:"omitempty,min=3,max=30,alphanum"`
+	Email    *string `json:"email,omitempty" validate:"omitempty,email,max=120"`
 	IsActive *bool   `json:"is_active,omitempty"`
 }
 

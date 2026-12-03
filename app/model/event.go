@@ -9,9 +9,9 @@ const (
 	EventStatusClosed    = "closed"
 	EventStatusCancelled = "cancelled"
 
-	EventCategorySeminar    = "seminar"
-	EventCategoryWorkshop   = "workshop"
-	EventCategoryKompetisi  = "kompetisi"
+	EventCategorySeminar   = "seminar"
+	EventCategoryWorkshop  = "workshop"
+	EventCategoryKompetisi = "kompetisi"
 )
 
 // Event merepresentasikan satu acara kampus pada tabel events.
@@ -53,11 +53,11 @@ type ReplaceEventRequest struct {
 
 // PatchEventRequest adalah payload untuk memperbarui sebagian field event (PATCH /events/:id).
 type PatchEventRequest struct {
-	Title       *string `json:"title,omitempty" validate:"omitnil,min=3,max=200"`
-	Description *string `json:"description,omitempty" validate:"omitnil,max=5000"`
-	Venue       *string `json:"venue,omitempty" validate:"omitnil,min=3,max=200"`
-	Category    *string `json:"category,omitempty" validate:"omitnil,oneof=seminar workshop kompetisi"`
-	Status      *string `json:"status,omitempty" validate:"omitnil,oneof=draft open closed cancelled"`
+	Title       *string `json:"title,omitempty" validate:"omitempty,min=3,max=200"`
+	Description *string `json:"description,omitempty" validate:"omitempty,max=5000"`
+	Venue       *string `json:"venue,omitempty" validate:"omitempty,min=3,max=200"`
+	Category    *string `json:"category,omitempty" validate:"omitempty,oneof=seminar workshop kompetisi"`
+	Status      *string `json:"status,omitempty" validate:"omitempty,oneof=draft open closed cancelled"`
 }
 
 // EventFilter menyimpan filter query untuk daftar event.

@@ -34,9 +34,9 @@ type CreateSessionRequest struct {
 // PatchSessionRequest adalah payload untuk memperbarui jadwal atau kapasitas sesi.
 // Field Version wajib disertakan untuk menjaga konsistensi Optimistic Locking.
 type PatchSessionRequest struct {
-	Name          *string    `json:"name,omitempty" validate:"omitnil,min=2,max=100"`
+	Name          *string    `json:"name,omitempty" validate:"omitempty,min=2,max=100"`
 	StartTime     *time.Time `json:"start_time,omitempty"`
 	EndTime       *time.Time `json:"end_time,omitempty"`
-	TotalCapacity *int       `json:"total_capacity,omitempty" validate:"omitnil,min=1,max=100000"`
+	TotalCapacity *int       `json:"total_capacity,omitempty" validate:"omitempty,min=1,max=100000"`
 	Version       int        `json:"version" validate:"required,min=1"`
 }
