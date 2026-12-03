@@ -13,6 +13,7 @@ import (
 const (
 	codeUniqueViolation      = "23505"
 	codeForeignKeyViolation  = "23503"
+	codeRestrictViolation    = "23001"
 	codeSerializationFailure = "40001"
 	codeDeadlockDetected     = "40P01"
 )
@@ -40,11 +41,16 @@ func isUniqueViolation(err error) bool {
 	return pgErrorCode(err) == codeUniqueViolation
 }
 
-// isForeignKeyViolation mendeteksi pelanggaran foreign key (23503).
-// Kasus utamanya adalah penghapusan induk yang masih dirujuk anak dengan
-// aturan ON DELETE RESTRICT, misalnya event/sesi yang sudah punya tiket.
+// isForeignKeyViolation mendeteksi pelanggaran foreign key saat induk masih
+// dirujuk anak. PostgreSQL membedakan dua kode untuk kasus yang sama:
+//   - 23503 (foreign_key_violation) untuk ON DELETE NO ACTION
+//   - 23001 (restrict_violation) untuk ON DELETE RESTRICT
+//
+// Skema EventSeat memakai RESTRICT, jadi keduanya harus dikenali. Tanpa 23001,
+// DELETE user/event/sesi yang masih punya referensi akan gagal sebagai 500.
 func isForeignKeyViolation(err error) bool {
-	return pgErrorCode(err) == codeForeignKeyViolation
+	code := pgErrorCode(err)
+	return code == codeForeignKeyViolation || code == codeRestrictViolation
 }
 
 // isRetryable menandai error yang aman dicoba ulang: serialization failure
