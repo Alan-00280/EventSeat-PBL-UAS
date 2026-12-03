@@ -21,6 +21,9 @@ type Dependencies struct {
 	JWT                 *helper.JWTManager
 	Permissions         *helper.PermissionSet
 	AuthService         *service.AuthService
+	UserService         *service.UserService
+	EventService        *service.EventService
+	SessionService      *service.SessionService
 	RegistrationService *service.RegistrationService
 }
 
@@ -37,6 +40,68 @@ func Register(app *fiber.App, deps Dependencies) {
 	auth.Post("/refresh", deps.AuthService.Refresh)
 	auth.Post("/logout", deps.AuthService.Logout)
 	auth.Get("/me", middleware.RequireAuth(deps.JWT), deps.AuthService.Me)
+
+	// ADMIN USER MANAGEMENT
+	if deps.UserService != nil {
+		requireAuth := middleware.RequireAuth(deps.JWT)
+
+		api.Get("/users", requireAuth,
+			middleware.RequirePermission(deps.Permissions, helper.PermUserList),
+			deps.UserService.List,
+		)
+
+		users := api.Group("/users", requireAuth)
+		users.Get("/:id", deps.UserService.GetByID)
+		users.Patch("/:id", middleware.RequireJSON, deps.UserService.Patch)
+		users.Delete("/:id",
+			middleware.RequirePermission(deps.Permissions, helper.PermUserDelete),
+			deps.UserService.Delete,
+		)
+		users.Patch("/:id/role", middleware.RequireJSON,
+			middleware.RequirePermission(deps.Permissions, helper.PermRoleAssign),
+			deps.UserService.AssignRole,
+		)
+	}
+
+	// EVENT & SESSION MANAGEMENT
+	if deps.EventService != nil && deps.SessionService != nil {
+		requireAuth := middleware.RequireAuth(deps.JWT)
+
+		// Katalog publik
+		api.Get("/events", deps.EventService.List)
+		api.Get("/events/:id", deps.EventService.GetByID)
+
+		events := api.Group("/events", requireAuth)
+		events.Post("", middleware.RequireJSON,
+			middleware.RequirePermission(deps.Permissions, helper.PermEventCreate),
+			deps.EventService.Create,
+		)
+		events.Put("/:id", middleware.RequireJSON,
+			middleware.RequirePermission(deps.Permissions, helper.PermEventUpdateAny),
+			deps.EventService.Replace,
+		)
+		events.Patch("/:id", middleware.RequireJSON,
+			middleware.RequirePermission(deps.Permissions, helper.PermEventUpdateAny),
+			deps.EventService.Patch,
+		)
+		events.Delete("/:id",
+			middleware.RequirePermission(deps.Permissions, helper.PermEventDelete),
+			deps.EventService.Delete,
+		)
+		events.Post("/:id/sessions", middleware.RequireJSON,
+			middleware.RequirePermission(deps.Permissions, helper.PermEventCreate),
+			deps.SessionService.CreateForEvent,
+		)
+
+		api.Patch("/sessions/:id", requireAuth, middleware.RequireJSON,
+			middleware.RequirePermission(deps.Permissions, helper.PermEventUpdateAny),
+			deps.SessionService.Patch,
+		)
+		api.Delete("/sessions/:id", requireAuth,
+			middleware.RequirePermission(deps.Permissions, helper.PermEventDelete),
+			deps.SessionService.Delete,
+		)
+	}
 
 	// REGISTRATIONS, TICKETS, CHECK-IN & PARTICIPANTS
 	if deps.RegistrationService != nil {

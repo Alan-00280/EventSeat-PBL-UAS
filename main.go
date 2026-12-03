@@ -101,6 +101,8 @@ func main() {
 
 	// REPO & SERVICES
 	userRepo := repository.NewUserRepository(pool)
+	eventRepo := repository.NewEventRepository(pool)
+	sessionRepo := repository.NewSessionRepository(pool)
 
 	authRepo := repository.NewAuthRepo(pool)
 	authService := service.NewAuthService(
@@ -110,6 +112,10 @@ func main() {
 		env.JWTRefreshTTL,
 		appValidator,
 	)
+
+	userService := service.NewUserService(userRepo, permissionSet, appValidator)
+	eventService := service.NewEventService(eventRepo, sessionRepo, appValidator)
+	sessionService := service.NewSessionService(eventRepo, sessionRepo, appValidator)
 
 	registrationRepo := repository.NewRegistrationRepository(pool)
 	registrationService := service.NewRegistrationService(
@@ -125,6 +131,9 @@ func main() {
 		JWT:                 jwtManager,
 		Permissions:         permissionSet,
 		AuthService:         authService,
+		UserService:         userService,
+		EventService:        eventService,
+		SessionService:      sessionService,
 		RegistrationService: registrationService,
 	}
 
