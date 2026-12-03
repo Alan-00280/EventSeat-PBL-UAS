@@ -180,6 +180,10 @@ func (r *UserPGRepository) Update(ctx context.Context, u model.User) (model.User
 func (r *UserPGRepository) Delete(ctx context.Context, id int) error {
 	tag, err := r.db.Exec(ctx, "DELETE FROM users WHERE id = $1", id)
 	if err != nil {
+		// users dirujuk events dan registrations dengan ON DELETE RESTRICT.
+		if isForeignKeyViolation(err) {
+			return ErrUserHasReferences
+		}
 		return fmt.Errorf("[ERROR] can't delete user: %w", err)
 	}
 

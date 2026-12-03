@@ -22,6 +22,10 @@ var (
 	// pendaftaran sehingga tidak boleh dihapus fisik.
 	ErrSessionHasTickets = errors.New("sesi masih memiliki pendaftaran")
 
+	// ErrUserHasReferences menandai user yang masih dirujuk event atau
+	// registrasi (FK ON DELETE RESTRICT), sehingga tidak boleh dihapus fisik.
+	ErrUserHasReferences = errors.New("user masih memiliki data terkait")
+
 	// --- Sentinel domain registrasi (dipakai registration_repo) ---
 
 	// ErrSessionFull dipakai alur pendaftaran ketika kuota sesi habis.
