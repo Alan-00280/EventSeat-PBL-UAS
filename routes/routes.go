@@ -22,6 +22,7 @@ type Dependencies struct {
 	Permissions         *helper.PermissionSet
 	AuthService         *service.AuthService
 	RegistrationService *service.RegistrationService
+	FeedbackService     *service.FeedbackService
 }
 
 func Register(app *fiber.App, deps Dependencies) {
@@ -52,6 +53,20 @@ func Register(app *fiber.App, deps Dependencies) {
 		registrations.Delete("/:id", deps.RegistrationService.Cancel)
 
 		api.Post("/checkin", requireAuth, middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermRegistrationIn), deps.RegistrationService.CheckIn)
+	}
+	// FEEDBACK & MONGODB ANALYTICS
+	if deps.FeedbackService != nil {
+		requireAuth := middleware.RequireAuth(deps.JWT)
+
+		api.Get("/sessions/:id/feedback", deps.FeedbackService.ListBySession)
+		api.Post("/sessions/:id/feedback", requireAuth, middleware.RequireJSON, deps.FeedbackService.Create)
+
+		feedback := api.Group("/feedback")
+		feedback.Get("/stats", deps.FeedbackService.GetStats)
+		feedback.Patch("/:id", requireAuth, middleware.RequireJSON, deps.FeedbackService.Update)
+		feedback.Delete("/:id", requireAuth, deps.FeedbackService.Delete)
+		feedback.Post("/:id/replies", requireAuth, middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermFeedbackReply), deps.FeedbackService.AddReply)
+		feedback.Post("/:id/helpful", requireAuth, deps.FeedbackService.VoteHelpful)
 	}
 }
 

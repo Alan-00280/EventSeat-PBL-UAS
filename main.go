@@ -118,6 +118,22 @@ func main() {
 		appValidator,
 	)
 
+	feedbackRepo := repository.NewFeedbackRepository(mongoConn.Database)
+	indexCtx, indexCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	err = feedbackRepo.EnsureIndexes(indexCtx)
+	indexCancel()
+	if err != nil {
+		logger.Error("gagal membuat index MongoDB feedbacks", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+
+	feedbackService := service.NewFeedbackService(
+		feedbackRepo,
+		registrationRepo,
+		permissionSet,
+		appValidator,
+	)
+
 	// APP
 	deps := routes.Dependencies{
 		Pool:                pool,
@@ -126,6 +142,7 @@ func main() {
 		Permissions:         permissionSet,
 		AuthService:         authService,
 		RegistrationService: registrationService,
+		FeedbackService:     feedbackService,
 	}
 
 	app := config.NewFiberApp(env, logger, deps)
