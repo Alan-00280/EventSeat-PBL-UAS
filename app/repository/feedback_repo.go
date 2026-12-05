@@ -24,6 +24,74 @@ type FeedbackRepository interface {
 	GetStats(ctx context.Context, eventID *int) (model.FeedbackStatsResponse, error)
 }
 
+// konstanta batas pertumbuhan array replies
+const MaxRepliesPerFeedback = 50
+
+// Struct untuk mendefinisikan bentuk yang SEBAGAIMANA TERSIMPAN di MongoDB
+// json tidak diperlukan karena bentuk struct ini tidak dikirim ke client
+type feedbackDocument struct {
+	ID           bson.ObjectID   `bson:"_id,omitempty"`
+	EventID      int             `bson:"event_id"`
+	SessionID    int             `bson:"session_id"`
+	UserID       int             `bson:"user_id"`
+	Rating       int             `bson:"rating"`
+	Comment      string          `bson:"comment"`
+	Tags         []string        `bson:"tags"`
+	HelpfulVotes int             `bson:"helpful_votes"`
+	VotedUserIDs []int           `bson:"voted_user_ids"`
+	Replies      []replyDocument `bson:"replies"`
+	CreatedAt    time.Time       `bson:"created_at"`
+	UpdatedAt    time.Time       `bson:"updated_at"`
+}
+
+type replyDocument struct {
+	ReplyID   bson.ObjectID `bson:"reply_id"`
+	StaffID   int           `bson:"staff_id"`
+	Message   string        `bson:"message"`
+	CreatedAt time.Time     `bson:"created_at"`
+}
+
+func (d replyDocument) toModel() model.FeedbackReply {
+	return model.FeedbackReply{
+		ReplyID:   d.ReplyID.Hex(),
+		StaffID:   d.StaffID,
+		Message:   d.Message,
+		CreatedAt: d.CreatedAt,
+	}
+}
+
+func (d feedbackDocument) toModel() model.Feedback {
+	tags := d.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+
+	votedUserIDs := d.VotedUserIDs
+	if votedUserIDs == nil {
+		votedUserIDs = []int{}
+	}
+
+	replies := make([]model.FeedbackReply, 0, len(d.Replies))
+	for _, r := range d.Replies {
+		replies = append(replies, r.toModel())
+	}
+
+	return model.Feedback{
+		ID:           d.ID.Hex(),
+		EventID:      d.EventID,
+		SessionID:    d.SessionID,
+		UserID:       d.UserID,
+		Rating:       d.Rating,
+		Comment:      d.Comment,
+		Tags:         tags,
+		HelpfulVotes: d.HelpfulVotes,
+		VotedUserIDs: votedUserIDs,
+		Replies:      replies,
+		CreatedAt:    d.CreatedAt,
+		UpdatedAt:    d.UpdatedAt,
+	}
+}
+
 type FeedbackMongoRepository struct {
 	col *mongo.Collection
 }
@@ -54,36 +122,46 @@ func (r *FeedbackMongoRepository) EnsureIndexes(ctx context.Context) error {
 
 func (r *FeedbackMongoRepository) Create(ctx context.Context, fb model.Feedback) (model.Feedback, error) {
 	now := time.Now().UTC()
-	fb.ID = bson.NewObjectID()
-	fb.HelpfulVotes = 0
-	if fb.Tags == nil {
-		fb.Tags = []string{}
+	tags := fb.Tags
+	if tags == nil {
+		tags = []string{}
 	}
-	fb.VotedUserIDs = []int{}
-	fb.Replies = []model.FeedbackReply{}
-	fb.CreatedAt = now
-	fb.UpdatedAt = now
 
-	if _, err := r.col.InsertOne(ctx, fb); err != nil {
+	doc := feedbackDocument{
+		ID:           bson.NewObjectID(),
+		EventID:      fb.EventID,
+		SessionID:    fb.SessionID,
+		UserID:       fb.UserID,
+		Rating:       fb.Rating,
+		Comment:      fb.Comment,
+		Tags:         tags,
+		HelpfulVotes: 0,
+		VotedUserIDs: []int{},
+		Replies:      []replyDocument{},
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+
+	if _, err := r.col.InsertOne(ctx, doc); err != nil {
 		if mongo.IsDuplicateKeyError(err) {
 			return model.Feedback{}, ErrDuplicate
 		}
 		return model.Feedback{}, fmt.Errorf("insert feedback ke mongodb: %w", err)
 	}
 
-	return fb, nil
+	return doc.toModel(), nil
 }
 
 func (r *FeedbackMongoRepository) FindByID(ctx context.Context, id bson.ObjectID) (model.Feedback, error) {
-	var fb model.Feedback
-	err := r.col.FindOne(ctx, bson.M{"_id": id}).Decode(&fb)
+	var doc feedbackDocument
+	err := r.col.FindOne(ctx, bson.M{"_id": id}).Decode(&doc)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			return model.Feedback{}, ErrNotFound
 		}
 		return model.Feedback{}, fmt.Errorf("ambil feedback by id: %w", err)
 	}
-	return fb, nil
+	return doc.toModel(), nil
 }
 
 func (r *FeedbackMongoRepository) ListBySessionCursor(ctx context.Context, sessionID int, afterID *bson.ObjectID, limit int) ([]model.Feedback, bool, error) {
@@ -106,15 +184,20 @@ func (r *FeedbackMongoRepository) ListBySessionCursor(ctx context.Context, sessi
 	}
 	defer cursor.Close(ctx)
 
-	items := make([]model.Feedback, 0, limit+1)
-	if err := cursor.All(ctx, &items); err != nil {
+	docs := make([]feedbackDocument, 0, limit+1)
+	if err := cursor.All(ctx, &docs); err != nil {
 		return nil, false, fmt.Errorf("decode daftar feedback sesi: %w", err)
 	}
 
 	hasMore := false
-	if len(items) > limit {
+	if len(docs) > limit {
 		hasMore = true
-		items = items[:limit]
+		docs = docs[:limit]
+	}
+
+	items := make([]model.Feedback, 0, len(docs))
+	for _, doc := range docs {
+		items = append(items, doc.toModel())
 	}
 
 	return items, hasMore, nil
@@ -135,7 +218,7 @@ func (r *FeedbackMongoRepository) Update(ctx context.Context, id bson.ObjectID, 
 	}
 
 	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
-	var updated model.Feedback
+	var updated feedbackDocument
 	err := r.col.FindOneAndUpdate(
 		ctx,
 		bson.M{"_id": id},
@@ -149,7 +232,7 @@ func (r *FeedbackMongoRepository) Update(ctx context.Context, id bson.ObjectID, 
 		return model.Feedback{}, fmt.Errorf("update feedback: %w", err)
 	}
 
-	return updated, nil
+	return updated.toModel(), nil
 }
 
 func (r *FeedbackMongoRepository) Delete(ctx context.Context, id bson.ObjectID) error {
@@ -164,23 +247,27 @@ func (r *FeedbackMongoRepository) Delete(ctx context.Context, id bson.ObjectID) 
 }
 
 func (r *FeedbackMongoRepository) AddReply(ctx context.Context, id bson.ObjectID, reply model.FeedbackReply) (model.Feedback, error) {
-	reply.ReplyID = bson.NewObjectID()
-	reply.CreatedAt = time.Now().UTC()
+	replyDoc := replyDocument{
+		ReplyID:   bson.NewObjectID(),
+		StaffID:   reply.StaffID,
+		Message:   reply.Message,
+		CreatedAt: time.Now().UTC(),
+	}
 
 	filter := bson.M{
-		"_id":        id,
-		"replies.49": bson.M{"$exists": false},
+		"_id": id,
+		fmt.Sprintf("replies.%d", MaxRepliesPerFeedback-1): bson.M{"$exists": false},
 	}
 	update := bson.M{
-		"$push": bson.M{"replies": reply},
+		"$push": bson.M{"replies": replyDoc},
 		"$set":  bson.M{"updated_at": time.Now().UTC()},
 	}
 
 	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
-	var updated model.Feedback
+	var updated feedbackDocument
 	err := r.col.FindOneAndUpdate(ctx, filter, update, opts).Decode(&updated)
 	if err == nil {
-		return updated, nil
+		return updated.toModel(), nil
 	}
 
 	if !errors.Is(err, mongo.ErrNoDocuments) {
@@ -192,7 +279,7 @@ func (r *FeedbackMongoRepository) AddReply(ctx context.Context, id bson.ObjectID
 	if lookupErr != nil {
 		return model.Feedback{}, lookupErr
 	}
-	if len(existing.Replies) >= 50 {
+	if len(existing.Replies) >= MaxRepliesPerFeedback {
 		return model.Feedback{}, ErrReplyLimitReached
 	}
 
@@ -212,10 +299,10 @@ func (r *FeedbackMongoRepository) AddHelpfulVote(ctx context.Context, id bson.Ob
 	}
 
 	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
-	var updated model.Feedback
+	var updated feedbackDocument
 	err := r.col.FindOneAndUpdate(ctx, filter, update, opts).Decode(&updated)
 	if err == nil {
-		return updated, nil
+		return updated.toModel(), nil
 	}
 
 	if !errors.Is(err, mongo.ErrNoDocuments) {

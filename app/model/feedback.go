@@ -2,19 +2,19 @@ package model
 
 import (
 	"time"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
+// MONGO-DB
+// Pesan Balasan dari Staff / Panitia pembuat Event
 type FeedbackReply struct {
-	ReplyID   bson.ObjectID `bson:"reply_id" json:"reply_id"`
-	StaffID   int           `bson:"staff_id" json:"staff_id"`
-	Message   string        `bson:"message" json:"message"`
-	CreatedAt time.Time     `bson:"created_at" json:"created_at"`
+	ReplyID   string    `bson:"reply_id" json:"reply_id"`
+	StaffID   int       `bson:"staff_id" json:"staff_id"` // Berelasi ke User role staff
+	Message   string    `bson:"message" json:"message"`
+	CreatedAt time.Time `bson:"created_at" json:"created_at"`
 }
 
 type Feedback struct {
-	ID           bson.ObjectID   `bson:"_id,omitempty" json:"id"`
+	ID           string          `bson:"_id,omitempty" json:"id"`
 	EventID      int             `bson:"event_id" json:"event_id"`
 	SessionID    int             `bson:"session_id" json:"session_id"`
 	UserID       int             `bson:"user_id" json:"user_id"`
