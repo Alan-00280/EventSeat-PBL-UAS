@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/model"
@@ -45,7 +46,7 @@ func generateTicketCode() (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generate random ticket code: %w", err)
 	}
-	return fmt.Sprintf("TCK-%X", hex.EncodeToString(b)), nil
+	return fmt.Sprintf("TCK-%s", strings.ToUpper(hex.EncodeToString(b))), nil
 }
 
 func insertOutboxTx(ctx context.Context, tx pgx.Tx, entry OutboxEntry) error {
@@ -126,7 +127,7 @@ func (r *RegistrationPGRepository) RegisterSession(ctx context.Context, userID, 
 		err = tx.QueryRow(ctx,
 			`SELECT EXISTS(
 				SELECT 1 FROM registrations
-				WHERE user_id = $1 AND session_id = $2 AND status = 'active'
+				WHERE user_id = $1 AND session_id = $2 AND status IN ('active', 'checked_in')
 			)`,
 			userID, sessionID,
 		).Scan(&alreadyActive)
@@ -137,10 +138,48 @@ func (r *RegistrationPGRepository) RegisterSession(ctx context.Context, userID, 
 			return ErrAlreadyRegistered
 		}
 
+		// 3b. Validasi BR-01 (anti-bentrok jadwal) & BR-02 (maks 3 sesi aktif per event)
+		activeRows, err := tx.Query(ctx,
+			`SELECT s.event_id, s.start_time, s.end_time
+			 FROM registrations r
+			 JOIN sessions s ON s.id = r.session_id
+			 WHERE r.user_id = $1 AND r.status IN ('active', 'checked_in')`,
+			userID,
+		)
+		if err != nil {
+			return fmt.Errorf("ambil sesi aktif user: %w", err)
+		}
+		sameEventCount := 0
+		for activeRows.Next() {
+			var evID int
+			var exStart, exEnd time.Time
+			if err := activeRows.Scan(&evID, &exStart, &exEnd); err != nil {
+				activeRows.Close()
+				return fmt.Errorf("scan sesi aktif user: %w", err)
+			}
+			if evID == detail.EventID {
+				sameEventCount++
+				if sameEventCount >= 3 {
+					activeRows.Close()
+					return ErrMaxSessionsExceeded
+				}
+			}
+			if detail.SessionStartTime.Before(exEnd) && detail.SessionEndTime.After(exStart) {
+				activeRows.Close()
+				return ErrScheduleOverlap
+			}
+		}
+		if err := activeRows.Err(); err != nil {
+			activeRows.Close()
+			return fmt.Errorf("iterasi sesi aktif user: %w", err)
+		}
+		activeRows.Close()
+
 		// 4. Atomic conditional decrement kuota sesi (anti check-then-act)
 		tag, err := tx.Exec(ctx,
 			`UPDATE sessions
 			 SET available_capacity = available_capacity - 1,
+			 	 version = version + 1,
 			     updated_at = NOW()
 			 WHERE id = $1 AND available_capacity > 0`,
 			sessionID,
@@ -318,6 +357,15 @@ func (r *RegistrationPGRepository) MoveSession(ctx context.Context, registration
 	var updated model.RegistrationDetail
 
 	err := WithTx(ctx, r.pool, func(tx pgx.Tx) error {
+		// 0. Kunci baris user terlebih dahulu (urutan lock seragam dengan RegisterSession)
+		var userExists int
+		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, actorUserID).Scan(&userExists); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("lock user untuk pindah sesi: %w", err)
+		}
+
 		// 1. Kunci baris pendaftaran aktif milik user
 		var currentSessionID int
 		var currentStatus string
@@ -412,16 +460,53 @@ func (r *RegistrationPGRepository) MoveSession(ctx context.Context, registration
 			return ErrAlreadyRegistered
 		}
 
+		// 3b. Validasi BR-01 (anti-bentrok jadwal) & BR-02 (maks 3 sesi aktif per event)
+		activeRows, err := tx.Query(ctx,
+			`SELECT s.event_id, s.start_time, s.end_time
+			 FROM registrations r
+			 JOIN sessions s ON s.id = r.session_id
+			 WHERE r.user_id = $1 AND r.status IN ('active', 'checked_in') AND r.id <> $2`,
+			actorUserID, registrationID,
+		)
+		if err != nil {
+			return fmt.Errorf("ambil sesi aktif user untuk pindah sesi: %w", err)
+		}
+		sameEventCount := 0
+		for activeRows.Next() {
+			var evID int
+			var exStart, exEnd time.Time
+			if err := activeRows.Scan(&evID, &exStart, &exEnd); err != nil {
+				activeRows.Close()
+				return fmt.Errorf("scan sesi aktif user untuk pindah sesi: %w", err)
+			}
+			if evID == targetSess.eventID {
+				sameEventCount++
+				if sameEventCount >= 3 {
+					activeRows.Close()
+					return ErrMaxSessionsExceeded
+				}
+			}
+			if targetSess.startTime.Before(exEnd) && targetSess.endTime.After(exStart) {
+				activeRows.Close()
+				return ErrScheduleOverlap
+			}
+		}
+		if err := activeRows.Err(); err != nil {
+			activeRows.Close()
+			return fmt.Errorf("iterasi sesi aktif user untuk pindah sesi: %w", err)
+		}
+		activeRows.Close()
+
 		// 4. Pulihkan kuota sesi lama & kurangi kuota sesi baru
 		if _, err := tx.Exec(ctx,
-			`UPDATE sessions SET available_capacity = available_capacity + 1, updated_at = NOW() WHERE id = $1`,
+			`UPDATE sessions SET available_capacity = available_capacity + 1, version = version + 1, updated_at = NOW() WHERE id = $1`,
 			currentSessionID,
 		); err != nil {
 			return fmt.Errorf("pulihkan kuota sesi lama: %w", err)
 		}
 
 		if _, err := tx.Exec(ctx,
-			`UPDATE sessions SET available_capacity = available_capacity - 1, updated_at = NOW() WHERE id = $1`,
+			`UPDATE sessions SET available_capacity = available_capacity - 1, version = version + 1, updated_at = NOW() WHERE id = $1`,
 			targetSessionID,
 		); err != nil {
 			return fmt.Errorf("kurangi kuota sesi baru: %w", err)
@@ -454,7 +539,13 @@ func (r *RegistrationPGRepository) MoveSession(ctx context.Context, registration
 
 		// 6. Catat outbox pembaruan tiket
 		var username, email string
-		_ = tx.QueryRow(ctx, `SELECT username, email FROM users WHERE id = $1`, actorUserID).Scan(&username, &email)
+		err = tx.QueryRow(ctx, `SELECT username, email FROM users WHERE id = $1`, actorUserID).Scan(&username, &email)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("mengambil username dan email untuk outbox: %w", err)
+		}
 
 		if err := insertOutboxTx(ctx, tx, OutboxEntry{
 			AggregateType: model.OutboxAggregateRegistration,
@@ -521,7 +612,7 @@ func (r *RegistrationPGRepository) CancelRegistration(ctx context.Context, regis
 
 		if _, err := tx.Exec(ctx,
 			`UPDATE sessions
-			 SET available_capacity = available_capacity + 1, updated_at = NOW()
+			 SET available_capacity = available_capacity + 1, version = version + 1, updated_at = NOW()
 			 WHERE id = $1`,
 			sessionID,
 		); err != nil {
@@ -529,13 +620,19 @@ func (r *RegistrationPGRepository) CancelRegistration(ctx context.Context, regis
 		}
 
 		var username, email, sessionName, eventTitle string
-		_ = tx.QueryRow(ctx,
+		err = tx.QueryRow(ctx,
 			`SELECT u.username, u.email, s.name, e.title
 			 FROM users u, sessions s
 			 JOIN events e ON e.id = s.event_id
 			 WHERE u.id = $1 AND s.id = $2`,
 			actorUserID, sessionID,
 		).Scan(&username, &email, &sessionName, &eventTitle)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("mengambil username dan email untuk outbox: %w", err)
+		}
 
 		if err := insertOutboxTx(ctx, tx, OutboxEntry{
 			AggregateType: model.OutboxAggregateRegistration,

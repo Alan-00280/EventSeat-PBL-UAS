@@ -39,6 +39,12 @@ var (
 
 	// ErrTicketInvalid menandai tiket yang tidak aktif atau sudah dibatalkan.
 	ErrTicketInvalid = errors.New("tiket tidak aktif atau sudah dibatalkan")
+
+	// ErrScheduleOverlap menandai jadwal sesi bertabrakan dengan sesi aktif lain milik peserta (BR-01).
+	ErrScheduleOverlap = errors.New("jadwal sesi bertabrakan dengan sesi lain yang sudah didaftari")
+
+	// ErrMaxSessionsExceeded menandai batas maksimal 3 sesi aktif per event bagi peserta (BR-02).
+	ErrMaxSessionsExceeded = errors.New("maksimal 3 sesi aktif diperbolehkan dalam satu event")
 	ErrNotCheckedIn      = errors.New("hanya peserta yang hadir (checked-in) yang dapat memberikan feedback")
 	ErrReplyLimitReached = errors.New("batas maksimal 50 balasan panitia telah tercapai")
 	ErrSelfVoteForbidden = errors.New("tidak dapat memberikan vote pada feedback sendiri")

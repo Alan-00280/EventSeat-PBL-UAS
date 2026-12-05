@@ -17,8 +17,8 @@ const (
 // Event merepresentasikan satu acara kampus pada tabel events.
 type Event struct {
 	ID          int       `json:"id"`
-	OrganizerID int       `json:"organizer_id"`
-	Title       string    `json:"title"`
+	OrganizerID int       `json:"organizer_id"`			// Berelasi ke User role staff
+	Title       string    `json:"title"`				
 	Description string    `json:"description"`
 	Venue       string    `json:"venue"`
 	Category    string    `json:"category"`
