@@ -31,12 +31,12 @@ type Feedback struct {
 type CreateFeedbackRequest struct {
 	Rating  int      `json:"rating" validate:"required,min=1,max=5"`
 	Comment string   `json:"comment" validate:"required,min=1,max=1000"`
-	Tags    []string `json:"tags" validate:"max=10"`
+	Tags    []string `json:"tags" validate:"max=10,dive,min=1,max=50"`
 }
 
 type UpdateFeedbackRequest struct {
-	Rating  *int     `json:"rating" validate:"omitempty,min=1,max=5"`
-	Comment *string  `json:"comment" validate:"omitempty,min=1,max=1000"`
+	Rating  *int     `json:"rating" validate:"omitnil,min=1,max=5"`
+	Comment *string  `json:"comment" validate:"omitnil,min=1,max=1000"`
 	Tags    []string `json:"tags" validate:"omitempty,max=10"`
 }
 
