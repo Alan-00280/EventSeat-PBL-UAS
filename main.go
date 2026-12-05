@@ -41,11 +41,12 @@ func main() {
 	mongoConn, err := database.NewMongoDatabase(env)
 	if err != nil {
 		logger.Error("gagal terhubung ke MongoDB", slog.String("[ERROR]", err.Error()))
+		os.Exit(1)
 		return
 	}
 	mongoDB := mongoConn.Database
 	mongoClient := mongoConn.Client
-	logger.Info("berhasil koneksi ke database MongoDB", slog.Any("MONGO_DB", mongoDB), slog.Any("MONGO_CLIENT", mongoClient))
+	logger.Info("berhasil koneksi ke database MongoDB", slog.Any("MONGO_DB", env.MongoDBName))
 
 	// JWT MANAGER
 	jwtManager := helper.NewJWTManager(
@@ -118,7 +119,7 @@ func main() {
 		appValidator,
 	)
 
-	feedbackRepo := repository.NewFeedbackRepository(mongoConn.Database)
+	feedbackRepo := repository.NewFeedbackRepository(mongoDB)
 	indexCtx, indexCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	err = feedbackRepo.EnsureIndexes(indexCtx)
 	indexCancel()
@@ -164,12 +165,15 @@ func main() {
 
 	logger.Info("SHUTTING DOWN SERVER...")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	mongoConn.Client.Disconnect(ctx)
-	defer cancel()
 
 	if err := app.ShutdownWithContext(ctx); err != nil {
 		logger.Error("FAIL TO SHUTDOWN SERVER", slog.String("ERROR", err.Error()))
 	}
+
+	if err := mongoClient.Disconnect(ctx); err != nil {
+		logger.Error("FAIL TO DISCONNECT MONGO CLIENT", slog.String("ERROR", err.Error()))
+	}
+	defer cancel()
 
 	logger.Info("SERVER SHUTTED DOWN...")
 }
