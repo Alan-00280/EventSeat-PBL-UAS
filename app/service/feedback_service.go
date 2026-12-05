@@ -132,7 +132,7 @@ func (s *FeedbackService) ListBySession(c *fiber.Ctx) error {
 
 	nextCursor := ""
 	if hasMore && len(items) > 0 {
-		nextCursor = items[len(items)-1].ID.Hex()
+		nextCursor = items[len(items)-1].ID
 	}
 
 	meta := &model.CursorMeta{
@@ -213,7 +213,7 @@ func (s *FeedbackService) Create(c *fiber.Ctx) error {
 		return mapFeedbackRepoError(err)
 	}
 
-	location := fmt.Sprintf("/api/v1/feedback/%s", created.ID.Hex())
+	location := fmt.Sprintf("/api/v1/feedback/%s", created.ID)
 	return helper.Created(c, "feedback berhasil dikirim", created, location)
 }
 
@@ -339,7 +339,7 @@ func (s *FeedbackService) AddReply(c *fiber.Ctx) error {
 		return mapFeedbackRepoError(err)
 	}
 
-	location := fmt.Sprintf("/api/v1/feedback/%s", updated.ID.Hex())
+	location := fmt.Sprintf("/api/v1/feedback/%s", updated.ID)
 	return helper.Created(c, "balasan panitia berhasil ditambahkan", updated, location)
 }
 
