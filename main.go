@@ -38,6 +38,16 @@ func main() {
 	}
 	defer pool.Close()
 
+	mongoConn, err := database.NewMongoDatabase(env)
+	if err != nil {
+		logger.Error("gagal terhubung ke MongoDB", slog.String("[ERROR]", err.Error()))
+		os.Exit(1)
+		return
+	}
+	mongoDB := mongoConn.Database
+	mongoClient := mongoConn.Client
+	logger.Info("berhasil koneksi ke database MongoDB", slog.Any("MONGO_DB", env.MongoDBName))
+
 	// JWT MANAGER
 	jwtManager := helper.NewJWTManager(
 		env.JWTSecret,
@@ -62,6 +72,34 @@ func main() {
 	// APP VALIDATOR
 	appValidator := helper.NewValidator(passwordCommonSet)
 
+	// RBAC PERMISSION SET
+	permissionSet := helper.NewPermissionSet(map[string][]string{
+		helper.RoleAdmin: {
+			helper.PermUserList,
+			helper.PermUserReadAny,
+			helper.PermUserUpdateAny,
+			helper.PermUserDelete,
+			helper.PermRoleAssign,
+			helper.PermEventCreate,
+			helper.PermEventUpdateAny,
+			helper.PermEventDelete,
+			helper.PermRegistrationList,
+			helper.PermRegistrationRead,
+			helper.PermRegistrationIn,
+			helper.PermFeedbackReply,
+			helper.PermFeedbackModerate,
+			helper.PermQueueMonitor,
+		},
+		helper.RoleStaff: {
+			helper.PermEventCreate,
+			helper.PermEventUpdateAny,
+			helper.PermRegistrationList,
+			helper.PermRegistrationRead,
+			helper.PermRegistrationIn,
+			helper.PermFeedbackReply,
+		},
+	})
+
 	// REPO & SERVICES
 	userRepo := repository.NewUserRepository(pool)
 
@@ -74,11 +112,38 @@ func main() {
 		appValidator,
 	)
 
+	registrationRepo := repository.NewRegistrationRepository(pool)
+	registrationService := service.NewRegistrationService(
+		registrationRepo,
+		permissionSet,
+		appValidator,
+	)
+
+	feedbackRepo := repository.NewFeedbackRepository(mongoDB)
+	indexCtx, indexCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	err = feedbackRepo.EnsureIndexes(indexCtx)
+	indexCancel()
+	if err != nil {
+		logger.Error("gagal membuat index MongoDB feedbacks", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+
+	feedbackService := service.NewFeedbackService(
+		feedbackRepo,
+		registrationRepo,
+		permissionSet,
+		appValidator,
+	)
+
 	// APP
 	deps := routes.Dependencies{
-		Pool:        pool,
-		JWT:         jwtManager,
-		AuthService: authService,
+		Pool:                pool,
+		Mongo:               mongoConn,
+		JWT:                 jwtManager,
+		Permissions:         permissionSet,
+		AuthService:         authService,
+		RegistrationService: registrationService,
+		FeedbackService:     feedbackService,
 	}
 
 	app := config.NewFiberApp(env, logger, deps)
@@ -100,12 +165,15 @@ func main() {
 
 	logger.Info("SHUTTING DOWN SERVER...")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 
 	if err := app.ShutdownWithContext(ctx); err != nil {
 		logger.Error("FAIL TO SHUTDOWN SERVER", slog.String("ERROR", err.Error()))
 	}
 
-	logger.Info("SERVER SHUTTED DOWN...")
+	if err := mongoClient.Disconnect(ctx); err != nil {
+		logger.Error("FAIL TO DISCONNECT MONGO CLIENT", slog.String("ERROR", err.Error()))
+	}
+	defer cancel()
 
+	logger.Info("SERVER SHUTTED DOWN...")
 }

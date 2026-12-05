@@ -28,6 +28,17 @@ func ParamUUID(c *fiber.Ctx, key string) (string, bool) {
 	return id, true
 }
 
+// ParamID membaca parameter rute :id dan memastikan nilainya berupa
+// bilangan bulat positif. Database EventSeat memakai SERIAL (integer),
+// bukan UUID, sehingga validasi bentuk UUID tidak berlaku di sini.
+func ParamID(c *fiber.Ctx) (int, bool) {
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil || id < 1 {
+		return 0, false
+	}
+	return id, true
+}
+
 // allowedSort adalah daftar putih kolom yang boleh dipakai sebagai sort key.
 // Ini mencegah SQL injection melalui query string ?sort=... pada layer repository.
 var allowedSort = map[string]bool{
@@ -71,6 +82,10 @@ func ParseListQuery(c *fiber.Ctx) model.ListQuery {
 		}
 	}
 
+	if role := strings.TrimSpace(c.Query("role")); role != "" {
+		q.UserFilter = &model.UserFilter{Role: role}
+	}
+
 	return q
 }
 
@@ -98,6 +113,19 @@ func ParseCursorQuery(c *fiber.Ctx) (model.CursorQuery, error) {
 			)
 		}
 		q.IsActive = &v
+	}
+
+	if role := strings.TrimSpace(c.Query("role")); role != "" {
+		q.UserFilter = &model.UserFilter{Role: role}
+	}
+
+	status := strings.TrimSpace(c.Query("status"))
+	category := strings.TrimSpace(c.Query("category"))
+	if status != "" || category != "" {
+		q.EventFilter = &model.EventFilter{
+			Status:   status,
+			Category: category,
+		}
 	}
 
 	if raw := strings.TrimSpace(c.Query("cursor")); raw != "" {

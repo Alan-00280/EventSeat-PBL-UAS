@@ -53,6 +53,7 @@ type CursorQuery struct {
 	IsActive *bool
 	After    *Cursor
 	*UserFilter
+	*EventFilter
 }
 
 func (q ListQuery) Offset() int {
