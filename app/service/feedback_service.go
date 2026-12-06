@@ -92,7 +92,10 @@ func (s *FeedbackService) GetStats(c *fiber.Ctx) error {
 		eventIDPtr = &parsed
 	}
 
-	stats, err := s.feedbackRepo.GetStats(c.UserContext(), eventIDPtr)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	stats, err := s.feedbackRepo.GetStats(ctx, eventIDPtr)
 	if err != nil {
 		return helper.ErrInternal(err)
 	}
@@ -125,7 +128,10 @@ func (s *FeedbackService) ListBySession(c *fiber.Ctx) error {
 		afterID = &oid
 	}
 
-	items, hasMore, err := s.feedbackRepo.ListBySessionCursor(c.UserContext(), sessionID, afterID, limit)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	items, hasMore, err := s.feedbackRepo.ListBySessionCursor(ctx, sessionID, afterID, limit)
 	if err != nil {
 		return helper.ErrInternal(err)
 	}
@@ -172,9 +178,12 @@ func (s *FeedbackService) Create(c *fiber.Ctx) error {
 		return err
 	}
 
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
 	// Verifikasi silang lintas database (PostgreSQL -> MongoDB):
 	// Pastikan user terdaftar pada sesi ini dan berstatus checked_in
-	reg, err := s.regRepo.FindBySessionAndUser(c.UserContext(), sessionID, actor.UserID)
+	reg, err := s.regRepo.FindBySessionAndUser(ctx, sessionID, actor.UserID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return helper.NewAppError(
@@ -196,12 +205,12 @@ func (s *FeedbackService) Create(c *fiber.Ctx) error {
 		)
 	}
 
-	regDetail, err := s.regRepo.FindDetailByID(c.UserContext(), reg.ID)
+	regDetail, err := s.regRepo.FindDetailByID(ctx, reg.ID)
 	if err != nil {
 		return helper.ErrInternal(err)
 	}
 
-	created, err := s.feedbackRepo.Create(c.UserContext(), model.Feedback{
+	created, err := s.feedbackRepo.Create(ctx, model.Feedback{
 		EventID:   regDetail.EventID,
 		SessionID: sessionID,
 		UserID:    actor.UserID,
@@ -250,7 +259,10 @@ func (s *FeedbackService) Update(c *fiber.Ctx) error {
 		return helper.ErrValidation("data pembaruan ulasan tidak valid", helper.ToValidationFields(errs))
 	}
 
-	existing, err := s.feedbackRepo.FindByID(c.UserContext(), feedbackID)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	existing, err := s.feedbackRepo.FindByID(ctx, feedbackID)
 	if err != nil {
 		return mapFeedbackRepoError(err)
 	}
@@ -272,7 +284,7 @@ func (s *FeedbackService) Update(c *fiber.Ctx) error {
 		return err
 	}
 
-	updated, err := s.feedbackRepo.Update(c.UserContext(), feedbackID, req)
+	updated, err := s.feedbackRepo.Update(ctx, feedbackID, req)
 	if err != nil {
 		return mapFeedbackRepoError(err)
 	}
@@ -292,7 +304,10 @@ func (s *FeedbackService) Delete(c *fiber.Ctx) error {
 		return err
 	}
 
-	existing, err := s.feedbackRepo.FindByID(c.UserContext(), feedbackID)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	existing, err := s.feedbackRepo.FindByID(ctx, feedbackID)
 	if err != nil {
 		return mapFeedbackRepoError(err)
 	}
@@ -302,7 +317,7 @@ func (s *FeedbackService) Delete(c *fiber.Ctx) error {
 		return err
 	}
 
-	if err := s.feedbackRepo.Delete(c.UserContext(), feedbackID); err != nil {
+	if err := s.feedbackRepo.Delete(ctx, feedbackID); err != nil {
 		return mapFeedbackRepoError(err)
 	}
 
@@ -331,7 +346,10 @@ func (s *FeedbackService) AddReply(c *fiber.Ctx) error {
 		return helper.ErrValidation("data balasan panitia tidak valid", helper.ToValidationFields(errs))
 	}
 
-	updated, err := s.feedbackRepo.AddReply(c.UserContext(), feedbackID, model.FeedbackReply{
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	updated, err := s.feedbackRepo.AddReply(ctx, feedbackID, model.FeedbackReply{
 		StaffID: actor.UserID,
 		Message: req.Message,
 	})
@@ -355,7 +373,10 @@ func (s *FeedbackService) VoteHelpful(c *fiber.Ctx) error {
 		return err
 	}
 
-	updated, err := s.feedbackRepo.AddHelpfulVote(c.UserContext(), feedbackID, actor.UserID)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	updated, err := s.feedbackRepo.AddHelpfulVote(ctx, feedbackID, actor.UserID)
 	if err != nil {
 		return mapFeedbackRepoError(err)
 	}
