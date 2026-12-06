@@ -26,6 +26,7 @@ type Dependencies struct {
 	SessionService      *service.SessionService
 	RegistrationService *service.RegistrationService
 	FeedbackService     *service.FeedbackService
+	NotificationService *service.NotificationService
 }
 
 func Register(app *fiber.App, deps Dependencies) {
@@ -47,6 +48,9 @@ func Register(app *fiber.App, deps Dependencies) {
 
 	// EVENT & SESSION MANAGEMENT
 	RegisterEventRoutes(api, deps)
+
+	// NOTIFICATIONS & QUEUE MONITORING
+	RegisterNotificationRoutes(api, deps)
 
 	// REGISTRATIONS, TICKETS, CHECK-IN & PARTICIPANTS
 	if deps.RegistrationService != nil {
