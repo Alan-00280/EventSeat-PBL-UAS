@@ -135,6 +135,27 @@ func main() {
 		appValidator,
 	)
 
+	userService := service.NewUserService(
+		userRepo,
+		permissionSet,
+		appValidator,
+	)
+
+	eventRepo := repository.NewEventRepository(pool)
+	sessionRepo := repository.NewSessionRepository(pool)
+
+	eventService := service.NewEventService(
+		eventRepo,
+		sessionRepo,
+		appValidator,
+	)
+
+	sessionService := service.NewSessionService(
+		sessionRepo,
+		eventRepo,
+		appValidator,
+	)
+
 	// APP
 	deps := routes.Dependencies{
 		Pool:                pool,
@@ -142,6 +163,9 @@ func main() {
 		JWT:                 jwtManager,
 		Permissions:         permissionSet,
 		AuthService:         authService,
+		UserService:         userService,
+		EventService:        eventService,
+		SessionService:      sessionService,
 		RegistrationService: registrationService,
 		FeedbackService:     feedbackService,
 	}
