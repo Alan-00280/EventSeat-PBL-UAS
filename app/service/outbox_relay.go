@@ -177,8 +177,8 @@ func (r *OutboxRelay) publish(ctx context.Context, e model.OutboxEvent) error {
 		}
 	}
 
-	task := asynq.NewTask(e.EventType, jobBytes, opts...)
-	if _, err := r.queue.EnqueueContext(ctx, task); err != nil {
+	task := asynq.NewTask(e.EventType, jobBytes)
+	if _, err := r.queue.EnqueueContext(ctx, task, opts...); err != nil {
 		// Bila relay crash tepat setelah enqueue namun sebelum commit MarkProcessed,
 		// TaskID yang sama akan memicu ErrTaskIDConflict dan aman dianggap sukses.
 		if errors.Is(err, asynq.ErrTaskIDConflict) {
