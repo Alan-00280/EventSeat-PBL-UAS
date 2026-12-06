@@ -16,6 +16,7 @@ import (
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/service"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/config"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/database"
+	_ "github.com/Alan-00280/EventSeat-PBL-UAS.git/docs"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/helper"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/routes"
 	"github.com/gofiber/fiber/v2"
@@ -23,6 +24,14 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
+// @title                       EventSeat REST API
+// @version                     1.0
+// @description                 Sistem Manajemen Pendaftaran Acara Kampus, Tiket Konkuren & Background Job
+// @BasePath                    /api/v1
+// @securityDefinitions.apikey  BearerAuth
+// @in                          header
+// @name                        Authorization
+// @description                 Isi dengan: Bearer <access_token>
 func main() {
 	roleFlag := flag.String("role", "all", "peran proses: api, worker, atau all")
 	flag.Parse()
@@ -138,6 +147,7 @@ func main() {
 			jwtManager,
 			env.JWTRefreshTTL,
 			appValidator,
+			permissionSet,
 		)
 
 		registrationService := service.NewRegistrationService(
@@ -198,6 +208,7 @@ func main() {
 			Mongo:               mongoConn,
 			JWT:                 jwtManager,
 			Permissions:         permissionSet,
+			EnableSwagger:       env.SwaggerEnabled,
 			AuthService:         authService,
 			UserService:         userService,
 			EventService:        eventService,

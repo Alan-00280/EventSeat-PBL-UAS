@@ -8,6 +8,7 @@ import (
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/helper"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/middleware"
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/swagger"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -20,6 +21,7 @@ type Dependencies struct {
 	Mongo               MongoPinger
 	JWT                 *helper.JWTManager
 	Permissions         *helper.PermissionSet
+	EnableSwagger       bool
 	AuthService         *service.AuthService
 	UserService         *service.UserService
 	EventService        *service.EventService
@@ -30,6 +32,10 @@ type Dependencies struct {
 }
 
 func Register(app *fiber.App, deps Dependencies) {
+	if deps.EnableSwagger {
+		app.Get("/swagger/*", swagger.HandlerDefault)
+	}
+
 	api := app.Group("/api/v1")
 
 	// HEALTH CHECK
@@ -83,6 +89,15 @@ func Register(app *fiber.App, deps Dependencies) {
 	}
 }
 
+// healthCheck godoc
+//
+// @Summary      Cek kesehatan server dan database
+// @Description  Memverifikasi konektivitas PostgreSQL dan MongoDB
+// @Tags         system
+// @Produce      json
+// @Success      200  {object}  model.WebResponse
+// @Failure      503  {object}  model.ErrorResponse  "SERVICE_UNAVAILABLE"
+// @Router       /health [get]
 func healthCheck(pool *pgxpool.Pool, mongo MongoPinger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		ctx, cancel := context.WithTimeout(c.UserContext(), 2*time.Second)

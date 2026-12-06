@@ -64,7 +64,21 @@ func mapRegistrationRepoError(err error) error {
 	}
 }
 
-// POST /api/v1/sessions/:id/register
+// RegisterSession godoc
+//
+// @Summary      Daftar ke sesi event (ACID Tx + outbox)
+// @Tags         registrations
+// @Produce      json
+// @Param        id   path      int  true  "ID sesi"
+// @Success      201  {object}  model.WebResponse{data=model.RegistrationDetail}
+// @Header       201  {string}  Location  "URL resource tiket registrasi baru"
+// @Failure      400  {object}  model.ErrorResponse  "INVALID_PARAMETER"
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      404  {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      409  {object}  model.ErrorResponse  "SESSION_FULL, EVENT_NOT_OPEN, ALREADY_REGISTERED"
+// @Failure      422  {object}  model.ErrorResponse  "SCHEDULE_OVERLAP, MAX_SESSIONS_EXCEEDED"
+// @Security     BearerAuth
+// @Router       /sessions/{id}/register [post]
 func (s *RegistrationService) RegisterSession(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -88,7 +102,15 @@ func (s *RegistrationService) RegisterSession(c *fiber.Ctx) error {
 	return helper.Created(c, "pendaftaran sesi berhasil", detail, location)
 }
 
-// GET /api/v1/registrations/mine
+// ListMine godoc
+//
+// @Summary      Riwayat pendaftaran dan tiket milik user login
+// @Tags         registrations
+// @Produce      json
+// @Success      200  {object}  model.WebResponse{data=[]model.RegistrationDetail}
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Security     BearerAuth
+// @Router       /registrations/mine [get]
 func (s *RegistrationService) ListMine(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -106,7 +128,19 @@ func (s *RegistrationService) ListMine(c *fiber.Ctx) error {
 	return helper.Success(c, "riwayat pendaftaran berhasil diambil", items)
 }
 
-// GET /api/v1/registrations/:id
+// GetByID godoc
+//
+// @Summary      Detail tiket pendaftaran
+// @Tags         registrations
+// @Produce      json
+// @Param        id   path      int  true  "ID registrasi"
+// @Success      200  {object}  model.WebResponse{data=model.RegistrationDetail}
+// @Failure      400  {object}  model.ErrorResponse  "INVALID_PARAMETER"
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403  {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404  {object}  model.ErrorResponse  "NOT_FOUND"
+// @Security     BearerAuth
+// @Router       /registrations/{id} [get]
 func (s *RegistrationService) GetByID(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -133,7 +167,23 @@ func (s *RegistrationService) GetByID(c *fiber.Ctx) error {
 	return helper.Success(c, "detail tiket berhasil diambil", detail)
 }
 
-// POST /api/v1/registrations/:id/move
+// MoveSession godoc
+//
+// @Summary      Pindah sesi bebas deadlock
+// @Tags         registrations
+// @Accept       json
+// @Produce      json
+// @Param        id    path      int                       true  "ID registrasi"
+// @Param        body  body      model.MoveSessionRequest  true  "Target sesi baru"
+// @Success      200   {object}  model.WebResponse{data=model.RegistrationDetail}
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_PARAMETER, INVALID_JSON"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404   {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      409   {object}  model.ErrorResponse  "SESSION_FULL, EVENT_NOT_OPEN, ALREADY_REGISTERED, TICKET_NOT_ACTIVE"
+// @Failure      422   {object}  model.ErrorResponse  "SAME_SESSION, SCHEDULE_OVERLAP, MAX_SESSIONS_EXCEEDED"
+// @Security     BearerAuth
+// @Router       /registrations/{id}/move [post]
 func (s *RegistrationService) MoveSession(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -186,7 +236,19 @@ func (s *RegistrationService) MoveSession(c *fiber.Ctx) error {
 	return helper.Success(c, "perpindahan sesi berhasil", updated)
 }
 
-// DELETE /api/v1/registrations/:id
+// Cancel godoc
+//
+// @Summary      Batalkan tiket (soft cancellation + pulihkan kuota)
+// @Tags         registrations
+// @Produce      json
+// @Param        id   path  int  true  "ID registrasi"
+// @Success      204  "No Content"
+// @Failure      400  {object}  model.ErrorResponse  "INVALID_PARAMETER, TICKET_INVALID"
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403  {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404  {object}  model.ErrorResponse  "NOT_FOUND"
+// @Security     BearerAuth
+// @Router       /registrations/{id} [delete]
 func (s *RegistrationService) Cancel(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -217,7 +279,22 @@ func (s *RegistrationService) Cancel(c *fiber.Ctx) error {
 	return helper.NoContent(c)
 }
 
-// POST /api/v1/checkin
+// CheckIn godoc
+//
+// @Summary      Verifikasi presensi check-in kode tiket
+// @Tags         registrations
+// @Accept       json
+// @Produce      json
+// @Param        body  body      model.CheckInRequest  true  "Kode tiket peserta"
+// @Success      200   {object}  model.WebResponse{data=model.RegistrationDetail}
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_JSON, TICKET_INVALID"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404   {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      409   {object}  model.ErrorResponse  "TICKET_ALREADY_CHECKED_IN"
+// @Failure      422   {object}  model.ErrorResponse  "VALIDATION_ERROR"
+// @Security     BearerAuth
+// @Router       /checkin [post]
 func (s *RegistrationService) CheckIn(c *fiber.Ctx) error {
 	var req model.CheckInRequest
 	if err := c.BodyParser(&req); err != nil {
@@ -240,7 +317,21 @@ func (s *RegistrationService) CheckIn(c *fiber.Ctx) error {
 	return helper.Success(c, "check-in tiket berhasil", detail)
 }
 
-// GET /api/v1/sessions/:id/participants
+// ListParticipants godoc
+//
+// @Summary      Daftar peserta sesi (mendukung JSON dan CSV via Content Negotiation)
+// @Tags         registrations
+// @Produce      json,text/csv
+// @Param        id      path    int     true   "ID sesi"
+// @Param        Accept  header  string  false  "Format output"  Enums(application/json,text/csv)
+// @Success      200     {object}  model.WebResponse{data=[]model.ParticipantRow}
+// @Failure      400     {object}  model.ErrorResponse  "INVALID_PARAMETER"
+// @Failure      401     {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403     {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404     {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      406     {object}  model.ErrorResponse  "NOT_ACCEPTABLE"
+// @Security     BearerAuth
+// @Router       /sessions/{id}/participants [get]
 func (s *RegistrationService) ListParticipants(c *fiber.Ctx) error {
 	sessionID, err := parsePositiveIntParam(c, "id")
 	if err != nil {

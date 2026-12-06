@@ -1,0 +1,14 @@
+.env
+.env.*
+.git
+.gitignore
+logs/
+*.log
+coverage.out
+coverage.html
+*.coverprofile
+college/
+tests/
+tmp/
+bin/
+dist/

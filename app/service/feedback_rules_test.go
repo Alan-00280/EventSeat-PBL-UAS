@@ -7,9 +7,13 @@ import (
 )
 
 func TestValidateFeedbackInput(t *testing.T) {
-	t.Run("valid rating dan komentar", func(t *testing.T) {
-		if err := ValidateFeedbackInput(5, "Materi sesi sangat bermanfaat dan jelas."); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+	t.Run("valid rating dan komentar pada nilai batas", func(t *testing.T) {
+		if err := ValidateFeedbackInput(1, "Ok"); err != nil {
+			t.Fatalf("unexpected error pada rating batas bawah 1: %v", err)
+		}
+		exactMax := strings.Repeat("a", 1000)
+		if err := ValidateFeedbackInput(5, exactMax); err != nil {
+			t.Fatalf("unexpected error pada komentar tepat 1000 karakter: %v", err)
 		}
 	})
 

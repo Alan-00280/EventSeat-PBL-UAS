@@ -80,7 +80,15 @@ func normalizeTags(tags []string) []string {
 	return clean
 }
 
-// GET /api/v1/feedback/stats?event_id=1
+// GetStats godoc
+//
+// @Summary      Statistik agregasi rating dan top tags feedback (MongoDB $facet)
+// @Tags         feedback
+// @Produce      json
+// @Param        event_id  query     int  false  "Filter ID event"
+// @Success      200       {object}  model.WebResponse{data=model.FeedbackStatsResponse}
+// @Failure      400       {object}  model.ErrorResponse  "INVALID_QUERY"
+// @Router       /feedback/stats [get]
 func (s *FeedbackService) GetStats(c *fiber.Ctx) error {
 	var eventIDPtr *int
 	rawEventID := strings.TrimSpace(c.Query("event_id"))
@@ -103,7 +111,17 @@ func (s *FeedbackService) GetStats(c *fiber.Ctx) error {
 	return helper.Success(c, "statistik feedback berhasil diambil", stats)
 }
 
-// GET /api/v1/sessions/:id/feedback?cursor=<oid>&limit=20
+// ListBySession godoc
+//
+// @Summary      Daftar ulasan sesi dengan cursor pagination BSON ObjectID
+// @Tags         feedback
+// @Produce      json
+// @Param        id      path      int     true   "ID sesi"
+// @Param        limit   query     int     false  "Jumlah ulasan (1-100)"  default(20)
+// @Param        cursor  query     string  false  "BSON ObjectID hex halaman berikutnya"
+// @Success      200     {object}  model.WebResponseCursor{data=[]model.Feedback}
+// @Failure      400     {object}  model.ErrorResponse  "INVALID_PARAMETER, INVALID_QUERY, INVALID_CURSOR"
+// @Router       /sessions/{id}/feedback [get]
 func (s *FeedbackService) ListBySession(c *fiber.Ctx) error {
 	sessionID, err := parsePositiveIntParam(c, "id")
 	if err != nil {
@@ -150,7 +168,23 @@ func (s *FeedbackService) ListBySession(c *fiber.Ctx) error {
 	return helper.SuccessCursor(c, "daftar feedback sesi berhasil diambil", items, meta)
 }
 
-// POST /api/v1/sessions/:id/feedback
+// Create godoc
+//
+// @Summary      Kirim ulasan sesi (wajib berstatus checked_in di PostgreSQL)
+// @Tags         feedback
+// @Accept       json
+// @Produce      json
+// @Param        id    path      int                          true  "ID sesi"
+// @Param        body  body      model.CreateFeedbackRequest  true  "Payload ulasan sesi"
+// @Success      201   {object}  model.WebResponse{data=model.Feedback}
+// @Header       201   {string}  Location  "URL resource feedback baru"
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_PARAMETER, INVALID_JSON"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "NOT_CHECKED_IN"
+// @Failure      409   {object}  model.ErrorResponse  "FEEDBACK_ALREADY_EXISTS"
+// @Failure      422   {object}  model.ErrorResponse  "VALIDATION_ERROR"
+// @Security     BearerAuth
+// @Router       /sessions/{id}/feedback [post]
 func (s *FeedbackService) Create(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -226,7 +260,22 @@ func (s *FeedbackService) Create(c *fiber.Ctx) error {
 	return helper.Created(c, "feedback berhasil dikirim", created, location)
 }
 
-// PATCH /api/v1/feedback/:id
+// Update godoc
+//
+// @Summary      Perbarui ulasan milik sendiri
+// @Tags         feedback
+// @Accept       json
+// @Produce      json
+// @Param        id    path      string                       true  "BSON ObjectID feedback"
+// @Param        body  body      model.UpdateFeedbackRequest  true  "Field ulasan yang diperbarui"
+// @Success      200   {object}  model.WebResponse{data=model.Feedback}
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_OBJECT_ID, INVALID_JSON, EMPTY_PATCH"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404   {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      422   {object}  model.ErrorResponse  "VALIDATION_ERROR"
+// @Security     BearerAuth
+// @Router       /feedback/{id} [patch]
 func (s *FeedbackService) Update(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -292,7 +341,19 @@ func (s *FeedbackService) Update(c *fiber.Ctx) error {
 	return helper.Success(c, "feedback berhasil diperbarui", updated)
 }
 
-// DELETE /api/v1/feedback/:id
+// Delete godoc
+//
+// @Summary      Hapus ulasan (pemilik atau moderator admin)
+// @Tags         feedback
+// @Produce      json
+// @Param        id   path  string  true  "BSON ObjectID feedback"
+// @Success      204  "No Content"
+// @Failure      400  {object}  model.ErrorResponse  "INVALID_OBJECT_ID"
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403  {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404  {object}  model.ErrorResponse  "NOT_FOUND"
+// @Security     BearerAuth
+// @Router       /feedback/{id} [delete]
 func (s *FeedbackService) Delete(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -324,7 +385,24 @@ func (s *FeedbackService) Delete(c *fiber.Ctx) error {
 	return helper.NoContent(c)
 }
 
-// POST /api/v1/feedback/:id/replies
+// AddReply godoc
+//
+// @Summary      Tambahkan balasan resmi panitia ke ulasan (maks 50)
+// @Tags         feedback
+// @Accept       json
+// @Produce      json
+// @Param        id    path      string                    true  "BSON ObjectID feedback"
+// @Param        body  body      model.CreateReplyRequest  true  "Pesan balasan panitia"
+// @Success      201   {object}  model.WebResponse{data=model.Feedback}
+// @Header       201   {string}  Location  "URL resource feedback"
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_OBJECT_ID, INVALID_JSON"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404   {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      409   {object}  model.ErrorResponse  "REPLY_LIMIT_REACHED"
+// @Failure      422   {object}  model.ErrorResponse  "VALIDATION_ERROR"
+// @Security     BearerAuth
+// @Router       /feedback/{id}/replies [post]
 func (s *FeedbackService) AddReply(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -361,7 +439,19 @@ func (s *FeedbackService) AddReply(c *fiber.Ctx) error {
 	return helper.Created(c, "balasan panitia berhasil ditambahkan", updated, location)
 }
 
-// POST /api/v1/feedback/:id/helpful
+// VoteHelpful godoc
+//
+// @Summary      Vote ulasan bermanfaat secara idempoten
+// @Tags         feedback
+// @Produce      json
+// @Param        id   path      string  true  "BSON ObjectID feedback"
+// @Success      200  {object}  model.WebResponse{data=model.Feedback}
+// @Failure      400  {object}  model.ErrorResponse  "INVALID_OBJECT_ID"
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      404  {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      409  {object}  model.ErrorResponse  "SELF_VOTE_FORBIDDEN, ALREADY_VOTED"
+// @Security     BearerAuth
+// @Router       /feedback/{id}/helpful [post]
 func (s *FeedbackService) VoteHelpful(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
