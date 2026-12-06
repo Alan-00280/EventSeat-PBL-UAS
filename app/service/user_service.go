@@ -52,7 +52,23 @@ func (s *UserService) validateStruct(req any, msg string) error {
 	return nil
 }
 
-// ListUsers menangani GET /api/v1/users dengan offset pagination dan filter role/search.
+// ListUsers godoc
+//
+// @Summary      Daftar pengguna (khusus admin)
+// @Tags         users
+// @Produce      json
+// @Param        page       query     int     false  "Halaman"                     default(1)
+// @Param        limit      query     int     false  "Jumlah item per halaman"     default(10)
+// @Param        search     query     string  false  "Cari username/email"
+// @Param        sort       query     string  false  "Kolom urut (id,created_at,updated_at,username,email)"
+// @Param        order      query     string  false  "Arah urut (asc/desc)"
+// @Param        role       query     string  false  "Filter role (admin,staff,user)"
+// @Param        is_active  query     bool    false  "Filter status aktif"
+// @Success      200        {object}  model.WebResponse{data=[]model.User}
+// @Failure      401        {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403        {object}  model.ErrorResponse  "FORBIDDEN"
+// @Security     BearerAuth
+// @Router       /users [get]
 func (s *UserService) ListUsers(c *fiber.Ctx) error {
 	q := helper.ParseListQuery(c)
 
@@ -74,7 +90,19 @@ func (s *UserService) ListUsers(c *fiber.Ctx) error {
 	return helper.SuccessList(c, "daftar user berhasil diambil", users, &meta)
 }
 
-// GetUserByID menangani GET /api/v1/users/:id dengan ownership check sebelum query DB.
+// GetUserByID godoc
+//
+// @Summary      Detail akun pengguna
+// @Tags         users
+// @Produce      json
+// @Param        id   path      int  true  "ID pengguna"
+// @Success      200  {object}  model.WebResponse{data=model.User}
+// @Failure      400  {object}  model.ErrorResponse  "INVALID_PARAMETER"
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403  {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404  {object}  model.ErrorResponse  "NOT_FOUND"
+// @Security     BearerAuth
+// @Router       /users/{id} [get]
 func (s *UserService) GetUserByID(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -102,7 +130,23 @@ func (s *UserService) GetUserByID(c *fiber.Ctx) error {
 	return helper.Success(c, "detail user berhasil diambil", user)
 }
 
-// PatchUser menangani PATCH /api/v1/users/:id dengan partial update pointer DTO.
+// PatchUser godoc
+//
+// @Summary      Perbarui profil pengguna secara parsial
+// @Tags         users
+// @Accept       json
+// @Produce      json
+// @Param        id    path      int                     true  "ID pengguna"
+// @Param        body  body      model.PatchUserRequest  true  "Field profil yang diperbarui"
+// @Success      200   {object}  model.WebResponse{data=model.User}
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_PARAMETER, EMPTY_PATCH"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404   {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      409   {object}  model.ErrorResponse  "DUPLICATE_ENTRY"
+// @Failure      422   {object}  model.ErrorResponse  "VALIDATION_ERROR"
+// @Security     BearerAuth
+// @Router       /users/{id} [patch]
 func (s *UserService) PatchUser(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -149,7 +193,19 @@ func (s *UserService) PatchUser(c *fiber.Ctx) error {
 	return helper.Success(c, "data user berhasil diperbarui", updated)
 }
 
-// DeleteUser menangani DELETE /api/v1/users/:id dengan proteksi anti self-delete (BR-06).
+// DeleteUser godoc
+//
+// @Summary      Hapus pengguna (dilarang self-delete)
+// @Tags         users
+// @Produce      json
+// @Param        id   path  int  true  "ID pengguna"
+// @Success      204  "No Content"
+// @Failure      400  {object}  model.ErrorResponse  "INVALID_PARAMETER"
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403  {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404  {object}  model.ErrorResponse  "NOT_FOUND"
+// @Security     BearerAuth
+// @Router       /users/{id} [delete]
 func (s *UserService) DeleteUser(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -175,7 +231,22 @@ func (s *UserService) DeleteUser(c *fiber.Ctx) error {
 	return helper.NoContent(c)
 }
 
-// AssignRole menangani PATCH /api/v1/users/:id/role dengan proteksi anti self-lockout (BR-06).
+// AssignRole godoc
+//
+// @Summary      Ubah role pengguna (dilarang self-lockout)
+// @Tags         users
+// @Accept       json
+// @Produce      json
+// @Param        id    path      int                      true  "ID pengguna"
+// @Param        body  body      model.AssignRoleRequest  true  "Role baru (admin, staff, user)"
+// @Success      200   {object}  model.WebResponse{data=model.User}
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_PARAMETER"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404   {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      422   {object}  model.ErrorResponse  "SELF_ROLE_CHANGE_FORBIDDEN, VALIDATION_ERROR"
+// @Security     BearerAuth
+// @Router       /users/{id}/role [patch]
 func (s *UserService) AssignRole(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {

@@ -89,6 +89,15 @@ func Register(app *fiber.App, deps Dependencies) {
 	}
 }
 
+// healthCheck godoc
+//
+// @Summary      Cek kesehatan server dan database
+// @Description  Memverifikasi konektivitas PostgreSQL dan MongoDB
+// @Tags         system
+// @Produce      json
+// @Success      200  {object}  model.WebResponse
+// @Failure      503  {object}  model.ErrorResponse  "SERVICE_UNAVAILABLE"
+// @Router       /health [get]
 func healthCheck(pool *pgxpool.Pool, mongo MongoPinger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		ctx, cancel := context.WithTimeout(c.UserContext(), 2*time.Second)

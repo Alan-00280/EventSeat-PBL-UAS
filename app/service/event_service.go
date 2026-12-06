@@ -58,7 +58,19 @@ func (s *EventService) validateStruct(req any, msg string) error {
 	return nil
 }
 
-// ListEvents menangani GET /api/v1/events dengan keyset cursor pagination dan filter opsional.
+// ListEvents godoc
+//
+// @Summary      Katalog event dengan keyset cursor pagination
+// @Tags         events
+// @Produce      json
+// @Param        limit     query     int     false  "Jumlah event per halaman (1-100)"  default(10)
+// @Param        cursor    query     string  false  "Kursor base64 halaman berikutnya"
+// @Param        status    query     string  false  "Filter status (draft, open, closed, cancelled)"
+// @Param        category  query     string  false  "Filter kategori (seminar, workshop, kompetisi)"
+// @Param        search    query     string  false  "Cari judul/lokasi"
+// @Success      200       {object}  model.WebResponseCursor{data=[]model.Event}
+// @Failure      400       {object}  model.ErrorResponse  "INVALID_FILTER, BAD_REQUEST"
+// @Router       /events [get]
 func (s *EventService) ListEvents(c *fiber.Ctx) error {
 	q, err := helper.ParseCursorQuery(c)
 	if err != nil {
@@ -102,7 +114,16 @@ func (s *EventService) ListEvents(c *fiber.Ctx) error {
 	return helper.SuccessCursor(c, "daftar event berhasil diambil", rows, &meta)
 }
 
-// GetEventByID menangani GET /api/v1/events/:id dan mengembalikan detail event beserta daftar sesinya.
+// GetEventByID godoc
+//
+// @Summary      Detail event beserta daftar sesinya
+// @Tags         events
+// @Produce      json
+// @Param        id   path      int  true  "ID event"
+// @Success      200  {object}  model.WebResponse{data=model.EventDetail}
+// @Failure      400  {object}  model.ErrorResponse  "INVALID_PARAMETER"
+// @Failure      404  {object}  model.ErrorResponse  "NOT_FOUND"
+// @Router       /events/{id} [get]
 func (s *EventService) GetEventByID(c *fiber.Ctx) error {
 	eventID, ok := helper.ParamID(c)
 	if !ok {
@@ -130,7 +151,21 @@ func (s *EventService) GetEventByID(c *fiber.Ctx) error {
 	return helper.Success(c, "detail event berhasil diambil", detail)
 }
 
-// CreateEvent menangani POST /api/v1/events dengan organizer_id diambil dari JWT actor.
+// CreateEvent godoc
+//
+// @Summary      Buat event baru
+// @Tags         events
+// @Accept       json
+// @Produce      json
+// @Param        body  body      model.CreateEventRequest  true  "Payload pembuatan event"
+// @Success      201   {object}  model.WebResponse{data=model.Event}
+// @Header       201   {string}  Location  "URL resource event baru"
+// @Failure      400   {object}  model.ErrorResponse  "BAD_REQUEST"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      422   {object}  model.ErrorResponse  "VALIDATION_ERROR"
+// @Security     BearerAuth
+// @Router       /events [post]
 func (s *EventService) CreateEvent(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -176,7 +211,22 @@ func (s *EventService) CreateEvent(c *fiber.Ctx) error {
 	return helper.Created(c, "event berhasil dibuat", created, location)
 }
 
-// ReplaceEvent menangani PUT /api/v1/events/:id untuk mengganti seluruh metadata event.
+// ReplaceEvent godoc
+//
+// @Summary      Ganti seluruh metadata event
+// @Tags         events
+// @Accept       json
+// @Produce      json
+// @Param        id    path      int                        true  "ID event"
+// @Param        body  body      model.ReplaceEventRequest  true  "Payload penggantian metadata event"
+// @Success      200   {object}  model.WebResponse{data=model.Event}
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_PARAMETER, BAD_REQUEST"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404   {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      422   {object}  model.ErrorResponse  "INVALID_STATUS_TRANSITION, VALIDATION_ERROR"
+// @Security     BearerAuth
+// @Router       /events/{id} [put]
 func (s *EventService) ReplaceEvent(c *fiber.Ctx) error {
 	eventID, ok := helper.ParamID(c)
 	if !ok {
@@ -231,7 +281,22 @@ func (s *EventService) ReplaceEvent(c *fiber.Ctx) error {
 	return helper.Success(c, "event berhasil diperbarui", updated)
 }
 
-// PatchEvent menangani PATCH /api/v1/events/:id dengan partial update pointer DTO.
+// PatchEvent godoc
+//
+// @Summary      Perbarui sebagian field atau status event
+// @Tags         events
+// @Accept       json
+// @Produce      json
+// @Param        id    path      int                      true  "ID event"
+// @Param        body  body      model.PatchEventRequest  true  "Field event yang diperbarui"
+// @Success      200   {object}  model.WebResponse{data=model.Event}
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_PARAMETER, EMPTY_PATCH"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404   {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      422   {object}  model.ErrorResponse  "INVALID_STATUS_TRANSITION, VALIDATION_ERROR"
+// @Security     BearerAuth
+// @Router       /events/{id} [patch]
 func (s *EventService) PatchEvent(c *fiber.Ctx) error {
 	eventID, ok := helper.ParamID(c)
 	if !ok {
@@ -277,7 +342,20 @@ func (s *EventService) PatchEvent(c *fiber.Ctx) error {
 	return helper.Success(c, "event berhasil diperbarui", updated)
 }
 
-// DeleteEvent menangani DELETE /api/v1/events/:id dan menolak 409 jika event memiliki riwayat pendaftaran.
+// DeleteEvent godoc
+//
+// @Summary      Hapus event (ditolak 409 jika sudah ada pendaftaran)
+// @Tags         events
+// @Produce      json
+// @Param        id   path  int  true  "ID event"
+// @Success      204  "No Content"
+// @Failure      400  {object}  model.ErrorResponse  "INVALID_PARAMETER"
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403  {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404  {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      409  {object}  model.ErrorResponse  "EVENT_HAS_REGISTRATIONS"
+// @Security     BearerAuth
+// @Router       /events/{id} [delete]
 func (s *EventService) DeleteEvent(c *fiber.Ctx) error {
 	eventID, ok := helper.ParamID(c)
 	if !ok {

@@ -1,11 +1,2159 @@
 basePath: /api/v1
+definitions:
+  model.AdminQueueStatusResponse:
+    properties:
+      notifications_sent:
+        type: integer
+      outbox:
+        $ref: '#/definitions/model.OutboxStats'
+      queue:
+        $ref: '#/definitions/model.QueueInfo'
+      queue_error:
+        type: string
+    type: object
+  model.AssignRoleRequest:
+    properties:
+      role:
+        minLength: 1
+        type: string
+    required:
+    - role
+    type: object
+  model.CheckInRequest:
+    properties:
+      ticket_code:
+        maxLength: 32
+        minLength: 4
+        type: string
+    required:
+    - ticket_code
+    type: object
+  model.CreateEventRequest:
+    properties:
+      category:
+        enum:
+        - seminar
+        - workshop
+        - kompetisi
+        type: string
+      description:
+        maxLength: 5000
+        type: string
+      status:
+        enum:
+        - draft
+        - open
+        type: string
+      title:
+        maxLength: 200
+        minLength: 3
+        type: string
+      venue:
+        maxLength: 200
+        minLength: 3
+        type: string
+    required:
+    - category
+    - title
+    - venue
+    type: object
+  model.CreateFeedbackRequest:
+    properties:
+      comment:
+        maxLength: 1000
+        minLength: 1
+        type: string
+      rating:
+        maximum: 5
+        minimum: 1
+        type: integer
+      tags:
+        items:
+          type: string
+        maxItems: 10
+        type: array
+    required:
+    - comment
+    - rating
+    type: object
+  model.CreateReplyRequest:
+    properties:
+      message:
+        maxLength: 1000
+        minLength: 1
+        type: string
+    required:
+    - message
+    type: object
+  model.CreateSessionRequest:
+    properties:
+      end_time:
+        type: string
+      name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      start_time:
+        type: string
+      total_capacity:
+        maximum: 100000
+        minimum: 1
+        type: integer
+    required:
+    - end_time
+    - name
+    - start_time
+    - total_capacity
+    type: object
+  model.CursorMeta:
+    properties:
+      has_more:
+        type: boolean
+      limit:
+        type: integer
+      next_cursor:
+        type: string
+    type: object
+  model.ErrorResponse:
+    properties:
+      code:
+        type: string
+      fields:
+        items:
+          $ref: '#/definitions/model.ValidationField'
+        type: array
+      message:
+        type: string
+      request_id:
+        type: string
+      success:
+        type: boolean
+    type: object
+  model.Event:
+    properties:
+      category:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      organizer_id:
+        description: Berelasi ke User role staff
+        type: integer
+      status:
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+      venue:
+        type: string
+    type: object
+  model.EventDetail:
+    properties:
+      category:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      organizer_id:
+        description: Berelasi ke User role staff
+        type: integer
+      sessions:
+        items:
+          $ref: '#/definitions/model.Session'
+        type: array
+      status:
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+      venue:
+        type: string
+    type: object
+  model.Feedback:
+    properties:
+      comment:
+        type: string
+      created_at:
+        type: string
+      event_id:
+        type: integer
+      helpful_votes:
+        type: integer
+      id:
+        type: string
+      rating:
+        type: integer
+      replies:
+        items:
+          $ref: '#/definitions/model.FeedbackReply'
+        type: array
+      session_id:
+        type: integer
+      tags:
+        items:
+          type: string
+        type: array
+      updated_at:
+        type: string
+      user_id:
+        type: integer
+      voted_user_ids:
+        items:
+          type: integer
+        type: array
+    type: object
+  model.FeedbackReply:
+    properties:
+      created_at:
+        type: string
+      message:
+        type: string
+      reply_id:
+        type: string
+      staff_id:
+        description: Berelasi ke User role staff
+        type: integer
+    type: object
+  model.FeedbackStatsResponse:
+    properties:
+      rating_breakdown:
+        items:
+          $ref: '#/definitions/model.RatingBreakdownItem'
+        type: array
+      summary:
+        items:
+          $ref: '#/definitions/model.FeedbackStatsSummary'
+        type: array
+      top_tags:
+        items:
+          $ref: '#/definitions/model.TopTagItem'
+        type: array
+    type: object
+  model.FeedbackStatsSummary:
+    properties:
+      avg_rating:
+        type: number
+      event_id:
+        type: integer
+      total_reviews:
+        type: integer
+    type: object
+  model.LoginReq:
+    properties:
+      password:
+        type: string
+      username:
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  model.MeResponse:
+    properties:
+      permissions:
+        items:
+          type: string
+        type: array
+      user:
+        $ref: '#/definitions/model.User'
+    type: object
+  model.Meta:
+    properties:
+      limit:
+        type: integer
+      page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  model.MoveSessionRequest:
+    properties:
+      target_session_id:
+        minimum: 1
+        type: integer
+    required:
+    - target_session_id
+    type: object
+  model.Notification:
+    properties:
+      body:
+        type: string
+      channel:
+        type: string
+      id:
+        type: integer
+      outbox_id:
+        type: integer
+      recipient:
+        type: string
+      sent_at:
+        type: string
+      status:
+        type: string
+      subject:
+        type: string
+      user_id:
+        type: integer
+    type: object
+  model.OutboxStats:
+    properties:
+      failed:
+        type: integer
+      oldest_pending_age_sec:
+        type: number
+      pending:
+        type: integer
+      processed:
+        type: integer
+    type: object
+  model.ParticipantRow:
+    properties:
+      checked_in_at:
+        type: string
+      email:
+        type: string
+      registered_at:
+        type: string
+      registration_id:
+        type: integer
+      session_name:
+        type: string
+      status:
+        type: string
+      ticket_code:
+        type: string
+      user_id:
+        type: integer
+      username:
+        type: string
+    type: object
+  model.PatchEventRequest:
+    properties:
+      category:
+        enum:
+        - seminar
+        - workshop
+        - kompetisi
+        type: string
+      description:
+        maxLength: 5000
+        type: string
+      status:
+        enum:
+        - draft
+        - open
+        - closed
+        - cancelled
+        type: string
+      title:
+        maxLength: 200
+        minLength: 3
+        type: string
+      venue:
+        maxLength: 200
+        minLength: 3
+        type: string
+    type: object
+  model.PatchSessionRequest:
+    properties:
+      end_time:
+        type: string
+      name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      start_time:
+        type: string
+      total_capacity:
+        maximum: 100000
+        minimum: 1
+        type: integer
+      version:
+        minimum: 1
+        type: integer
+    required:
+    - version
+    type: object
+  model.PatchUserRequest:
+    properties:
+      email:
+        maxLength: 120
+        type: string
+      is_active:
+        type: boolean
+      username:
+        maxLength: 30
+        minLength: 3
+        type: string
+    type: object
+  model.QueueInfo:
+    properties:
+      active:
+        type: integer
+      archived:
+        type: integer
+      completed:
+        type: integer
+      failed:
+        type: integer
+      latency_ms:
+        type: integer
+      paused:
+        type: boolean
+      pending:
+        type: integer
+      processed:
+        type: integer
+      queue:
+        type: string
+      retry:
+        type: integer
+      scheduled:
+        type: integer
+      size:
+        type: integer
+    type: object
+  model.RatingBreakdownItem:
+    properties:
+      count:
+        type: integer
+      rating:
+        type: integer
+    type: object
+  model.RefreshReq:
+    properties:
+      refresh_token:
+        type: string
+    required:
+    - refresh_token
+    type: object
+  model.RegisterReq:
+    properties:
+      email:
+        maxLength: 120
+        type: string
+      password:
+        maxLength: 72
+        type: string
+      username:
+        maxLength: 30
+        minLength: 3
+        type: string
+    required:
+    - email
+    - password
+    - username
+    type: object
+  model.RegistrationDetail:
+    properties:
+      checked_in_at:
+        type: string
+      created_at:
+        type: string
+      event_id:
+        type: integer
+      event_title:
+        type: string
+      event_venue:
+        type: string
+      id:
+        type: integer
+      session_end_time:
+        type: string
+      session_id:
+        type: integer
+      session_name:
+        type: string
+      session_start_time:
+        type: string
+      status:
+        type: string
+      ticket_code:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: integer
+    type: object
+  model.ReplaceEventRequest:
+    properties:
+      category:
+        enum:
+        - seminar
+        - workshop
+        - kompetisi
+        type: string
+      description:
+        maxLength: 5000
+        type: string
+      status:
+        enum:
+        - draft
+        - open
+        - closed
+        - cancelled
+        type: string
+      title:
+        maxLength: 200
+        minLength: 3
+        type: string
+      venue:
+        maxLength: 200
+        minLength: 3
+        type: string
+    required:
+    - category
+    - status
+    - title
+    - venue
+    type: object
+  model.Session:
+    properties:
+      available_capacity:
+        type: integer
+      created_at:
+        type: string
+      end_time:
+        type: string
+      event_id:
+        type: integer
+      id:
+        type: integer
+      name:
+        type: string
+      start_time:
+        type: string
+      total_capacity:
+        type: integer
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  model.TokenPair:
+    properties:
+      access_token:
+        type: string
+      expired_in:
+        description: in seconds
+        type: integer
+      refresh_token:
+        type: string
+      token_type:
+        type: string
+    type: object
+  model.TopTagItem:
+    properties:
+      count:
+        type: integer
+      tag:
+        type: string
+    type: object
+  model.UpdateFeedbackRequest:
+    properties:
+      comment:
+        maxLength: 1000
+        minLength: 1
+        type: string
+      rating:
+        maximum: 5
+        minimum: 1
+        type: integer
+      tags:
+        items:
+          type: string
+        maxItems: 10
+        type: array
+    type: object
+  model.User:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: integer
+      is_active:
+        type: boolean
+      role:
+        type: string
+      username:
+        type: string
+    type: object
+  model.ValidationField:
+    properties:
+      field:
+        type: string
+      message:
+        type: string
+    type: object
+  model.WebResponse:
+    properties:
+      data: {}
+      errors: {}
+      message:
+        type: string
+      meta:
+        $ref: '#/definitions/model.Meta'
+      success:
+        type: boolean
+    type: object
+  model.WebResponseCursor:
+    properties:
+      data: {}
+      errors: {}
+      message:
+        type: string
+      meta:
+        $ref: '#/definitions/model.CursorMeta'
+      success:
+        type: boolean
+    type: object
 info:
   contact: {}
   description: Sistem Manajemen Pendaftaran Acara Kampus, Tiket Konkuren & Background
     Job
   title: EventSeat REST API
   version: "1.0"
-paths: {}
+paths:
+  /admin/queue:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AdminQueueStatusResponse'
+              type: object
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Statistik backlog outbox PostgreSQL dan antrean Redis/Asynq (khusus
+        admin)
+      tags:
+      - admin
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Kredensial login
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.LoginReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TokenPair'
+              type: object
+        "400":
+          description: BAD_REQUEST_AUTHENTICATION
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "429":
+          description: RATE_LIMIT_EXCEEDED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Login pengguna
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Refresh token yang dicabut
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.RefreshReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "400":
+          description: BAD_REQUEST_AUTHENTICATION
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Logout dan cabut refresh token
+      tags:
+      - auth
+  /auth/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.MeResponse'
+              type: object
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Profil pengguna login beserta daftar permission
+      tags:
+      - auth
+  /auth/refresh:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Refresh token aktif
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.RefreshReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TokenPair'
+              type: object
+        "400":
+          description: BAD_REQUEST_AUTHENTICATION
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Rotasi refresh token
+      tags:
+      - auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Payload registrasi akun
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.RegisterReq'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: URL resource user baru
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "400":
+          description: BAD_REQUEST_AUTHENTICATION
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: CONFLICT
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Registrasi akun peserta baru
+      tags:
+      - auth
+  /checkin:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Kode tiket peserta
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CheckInRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.RegistrationDetail'
+              type: object
+        "400":
+          description: INVALID_JSON, TICKET_INVALID
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: TICKET_ALREADY_CHECKED_IN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Verifikasi presensi check-in kode tiket
+      tags:
+      - registrations
+  /events:
+    get:
+      parameters:
+      - default: 10
+        description: Jumlah event per halaman (1-100)
+        in: query
+        name: limit
+        type: integer
+      - description: Kursor base64 halaman berikutnya
+        in: query
+        name: cursor
+        type: string
+      - description: Filter status (draft, open, closed, cancelled)
+        in: query
+        name: status
+        type: string
+      - description: Filter kategori (seminar, workshop, kompetisi)
+        in: query
+        name: category
+        type: string
+      - description: Cari judul/lokasi
+        in: query
+        name: search
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponseCursor'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Event'
+                  type: array
+              type: object
+        "400":
+          description: INVALID_FILTER, BAD_REQUEST
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Katalog event dengan keyset cursor pagination
+      tags:
+      - events
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Payload pembuatan event
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateEventRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: URL resource event baru
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Event'
+              type: object
+        "400":
+          description: BAD_REQUEST
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat event baru
+      tags:
+      - events
+  /events/{id}:
+    delete:
+      parameters:
+      - description: ID event
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: INVALID_PARAMETER
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: EVENT_HAS_REGISTRATIONS
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus event (ditolak 409 jika sudah ada pendaftaran)
+      tags:
+      - events
+    get:
+      parameters:
+      - description: ID event
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.EventDetail'
+              type: object
+        "400":
+          description: INVALID_PARAMETER
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Detail event beserta daftar sesinya
+      tags:
+      - events
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID event
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Field event yang diperbarui
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.PatchEventRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Event'
+              type: object
+        "400":
+          description: INVALID_PARAMETER, EMPTY_PATCH
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: INVALID_STATUS_TRANSITION, VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Perbarui sebagian field atau status event
+      tags:
+      - events
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID event
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Payload penggantian metadata event
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.ReplaceEventRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Event'
+              type: object
+        "400":
+          description: INVALID_PARAMETER, BAD_REQUEST
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: INVALID_STATUS_TRANSITION, VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ganti seluruh metadata event
+      tags:
+      - events
+  /events/{id}/sessions:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID event
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Payload sesi baru
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateSessionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: URL resource sesi baru
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Session'
+              type: object
+        "400":
+          description: INVALID_PARAMETER, BAD_REQUEST
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: EVENT_CANCELLED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: SCHEDULE_OVERLAP, MAX_SESSIONS_EXCEEDED, INVALID_DATE_RANGE
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Tambahkan sesi ke event (BR-01 anti-bentrok & BR-02 maks 3 sesi)
+      tags:
+      - sessions
+  /feedback/{id}:
+    delete:
+      parameters:
+      - description: BSON ObjectID feedback
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: INVALID_OBJECT_ID
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus ulasan (pemilik atau moderator admin)
+      tags:
+      - feedback
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: BSON ObjectID feedback
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Field ulasan yang diperbarui
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateFeedbackRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Feedback'
+              type: object
+        "400":
+          description: INVALID_OBJECT_ID, INVALID_JSON, EMPTY_PATCH
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Perbarui ulasan milik sendiri
+      tags:
+      - feedback
+  /feedback/{id}/helpful:
+    post:
+      parameters:
+      - description: BSON ObjectID feedback
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Feedback'
+              type: object
+        "400":
+          description: INVALID_OBJECT_ID
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: SELF_VOTE_FORBIDDEN, ALREADY_VOTED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Vote ulasan bermanfaat secara idempoten
+      tags:
+      - feedback
+  /feedback/{id}/replies:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: BSON ObjectID feedback
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Pesan balasan panitia
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateReplyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: URL resource feedback
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Feedback'
+              type: object
+        "400":
+          description: INVALID_OBJECT_ID, INVALID_JSON
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: REPLY_LIMIT_REACHED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Tambahkan balasan resmi panitia ke ulasan (maks 50)
+      tags:
+      - feedback
+  /feedback/stats:
+    get:
+      parameters:
+      - description: Filter ID event
+        in: query
+        name: event_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.FeedbackStatsResponse'
+              type: object
+        "400":
+          description: INVALID_QUERY
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Statistik agregasi rating dan top tags feedback (MongoDB $facet)
+      tags:
+      - feedback
+  /health:
+    get:
+      description: Memverifikasi konektivitas PostgreSQL dan MongoDB
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "503":
+          description: SERVICE_UNAVAILABLE
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Cek kesehatan server dan database
+      tags:
+      - system
+  /notifications/mine:
+    get:
+      parameters:
+      - default: 50
+        description: Jumlah maksimal baris (1-100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Notification'
+                  type: array
+              type: object
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Riwayat email notifikasi milik user login (urut outbox_id DESC)
+      tags:
+      - notifications
+  /registrations/{id}:
+    delete:
+      parameters:
+      - description: ID registrasi
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: INVALID_PARAMETER, TICKET_INVALID
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Batalkan tiket (soft cancellation + pulihkan kuota)
+      tags:
+      - registrations
+    get:
+      parameters:
+      - description: ID registrasi
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.RegistrationDetail'
+              type: object
+        "400":
+          description: INVALID_PARAMETER
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail tiket pendaftaran
+      tags:
+      - registrations
+  /registrations/{id}/move:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID registrasi
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Target sesi baru
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.MoveSessionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.RegistrationDetail'
+              type: object
+        "400":
+          description: INVALID_PARAMETER, INVALID_JSON
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: SESSION_FULL, EVENT_NOT_OPEN, ALREADY_REGISTERED, TICKET_NOT_ACTIVE
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: SAME_SESSION, SCHEDULE_OVERLAP, MAX_SESSIONS_EXCEEDED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Pindah sesi bebas deadlock
+      tags:
+      - registrations
+  /registrations/mine:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.RegistrationDetail'
+                  type: array
+              type: object
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Riwayat pendaftaran dan tiket milik user login
+      tags:
+      - registrations
+  /sessions/{id}:
+    delete:
+      parameters:
+      - description: ID sesi
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: INVALID_PARAMETER
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: SESSION_HAS_REGISTRATIONS
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus sesi (ditolak 409 jika sudah ada pendaftaran)
+      tags:
+      - sessions
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID sesi
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Payload pembaruan sesi beserta version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.PatchSessionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Session'
+              type: object
+        "400":
+          description: INVALID_PARAMETER, EMPTY_PATCH
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: VERSION_CONFLICT
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: SCHEDULE_OVERLAP, CAPACITY_BELOW_REGISTERED, INVALID_CAPACITY
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Perbarui jadwal atau kapasitas sesi dengan Optimistic Locking
+      tags:
+      - sessions
+  /sessions/{id}/feedback:
+    get:
+      parameters:
+      - description: ID sesi
+        in: path
+        name: id
+        required: true
+        type: integer
+      - default: 20
+        description: Jumlah ulasan (1-100)
+        in: query
+        name: limit
+        type: integer
+      - description: BSON ObjectID hex halaman berikutnya
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponseCursor'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Feedback'
+                  type: array
+              type: object
+        "400":
+          description: INVALID_PARAMETER, INVALID_QUERY, INVALID_CURSOR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Daftar ulasan sesi dengan cursor pagination BSON ObjectID
+      tags:
+      - feedback
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID sesi
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Payload ulasan sesi
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateFeedbackRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: URL resource feedback baru
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Feedback'
+              type: object
+        "400":
+          description: INVALID_PARAMETER, INVALID_JSON
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: NOT_CHECKED_IN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: FEEDBACK_ALREADY_EXISTS
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Kirim ulasan sesi (wajib berstatus checked_in di PostgreSQL)
+      tags:
+      - feedback
+  /sessions/{id}/participants:
+    get:
+      parameters:
+      - description: ID sesi
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Format output
+        enum:
+        - application/json
+        - text/csv
+        in: header
+        name: Accept
+        type: string
+      produces:
+      - application/json
+      - text/csv
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.ParticipantRow'
+                  type: array
+              type: object
+        "400":
+          description: INVALID_PARAMETER
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "406":
+          description: NOT_ACCEPTABLE
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar peserta sesi (mendukung JSON dan CSV via Content Negotiation)
+      tags:
+      - registrations
+  /sessions/{id}/register:
+    post:
+      parameters:
+      - description: ID sesi
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: URL resource tiket registrasi baru
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.RegistrationDetail'
+              type: object
+        "400":
+          description: INVALID_PARAMETER
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: SESSION_FULL, EVENT_NOT_OPEN, ALREADY_REGISTERED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: SCHEDULE_OVERLAP, MAX_SESSIONS_EXCEEDED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar ke sesi event (ACID Tx + outbox)
+      tags:
+      - registrations
+  /users:
+    get:
+      parameters:
+      - default: 1
+        description: Halaman
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: Jumlah item per halaman
+        in: query
+        name: limit
+        type: integer
+      - description: Cari username/email
+        in: query
+        name: search
+        type: string
+      - description: Kolom urut (id,created_at,updated_at,username,email)
+        in: query
+        name: sort
+        type: string
+      - description: Arah urut (asc/desc)
+        in: query
+        name: order
+        type: string
+      - description: Filter role (admin,staff,user)
+        in: query
+        name: role
+        type: string
+      - description: Filter status aktif
+        in: query
+        name: is_active
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.User'
+                  type: array
+              type: object
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar pengguna (khusus admin)
+      tags:
+      - users
+  /users/{id}:
+    delete:
+      parameters:
+      - description: ID pengguna
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: INVALID_PARAMETER
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus pengguna (dilarang self-delete)
+      tags:
+      - users
+    get:
+      parameters:
+      - description: ID pengguna
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "400":
+          description: INVALID_PARAMETER
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail akun pengguna
+      tags:
+      - users
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID pengguna
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Field profil yang diperbarui
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.PatchUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "400":
+          description: INVALID_PARAMETER, EMPTY_PATCH
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: DUPLICATE_ENTRY
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Perbarui profil pengguna secara parsial
+      tags:
+      - users
+  /users/{id}/role:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID pengguna
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Role baru (admin, staff, user)
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.AssignRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "400":
+          description: INVALID_PARAMETER
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: UNAUTHORIZED
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: SELF_ROLE_CHANGE_FORBIDDEN, VALIDATION_ERROR
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ubah role pengguna (dilarang self-lockout)
+      tags:
+      - users
 securityDefinitions:
   BearerAuth:
     description: 'Isi dengan: Bearer <access_token>'

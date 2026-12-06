@@ -36,8 +36,16 @@ func NewNotificationService(
 	}
 }
 
-// ListMine menangani GET /api/v1/notifications/mine dan mengembalikan riwayat
-// notifikasi milik user yang sedang login terurut berdasarkan outbox_id DESC.
+// ListMine godoc
+//
+// @Summary      Riwayat email notifikasi milik user login (urut outbox_id DESC)
+// @Tags         notifications
+// @Produce      json
+// @Param        limit  query     int  false  "Jumlah maksimal baris (1-100)"  default(50)
+// @Success      200    {object}  model.WebResponse{data=[]model.Notification}
+// @Failure      401    {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Security     BearerAuth
+// @Router       /notifications/mine [get]
 func (s *NotificationService) ListMine(c *fiber.Ctx) error {
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
@@ -57,9 +65,16 @@ func (s *NotificationService) ListMine(c *fiber.Ctx) error {
 	return helper.Success(c, "riwayat notifikasi berhasil diambil", items)
 }
 
-// GetQueueStatus menangani GET /api/v1/admin/queue untuk memantau backlog outbox
-// PostgreSQL serta antrean Asynq/Redis. Endpoint tetap merespons 200 OK dengan
-// pesan queue_error ketika Redis sedang tidak terjangkau.
+// GetQueueStatus godoc
+//
+// @Summary      Statistik backlog outbox PostgreSQL dan antrean Redis/Asynq (khusus admin)
+// @Tags         admin
+// @Produce      json
+// @Success      200  {object}  model.WebResponse{data=model.AdminQueueStatusResponse}
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403  {object}  model.ErrorResponse  "FORBIDDEN"
+// @Security     BearerAuth
+// @Router       /admin/queue [get]
 func (s *NotificationService) GetQueueStatus(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
