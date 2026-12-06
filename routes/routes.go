@@ -21,9 +21,6 @@ type Dependencies struct {
 	JWT                 *helper.JWTManager
 	Permissions         *helper.PermissionSet
 	AuthService         *service.AuthService
-	UserService         *service.UserService
-	EventService        *service.EventService
-	SessionService      *service.SessionService
 	RegistrationService *service.RegistrationService
 	FeedbackService     *service.FeedbackService
 }
@@ -41,12 +38,6 @@ func Register(app *fiber.App, deps Dependencies) {
 	auth.Post("/refresh", deps.AuthService.Refresh)
 	auth.Post("/logout", deps.AuthService.Logout)
 	auth.Get("/me", middleware.RequireAuth(deps.JWT), deps.AuthService.Me)
-
-	// USER MANAGEMENT
-	RegisterUserRoutes(api, deps)
-
-	// EVENT & SESSION MANAGEMENT
-	RegisterEventRoutes(api, deps)
 
 	// REGISTRATIONS, TICKETS, CHECK-IN & PARTICIPANTS
 	if deps.RegistrationService != nil {
