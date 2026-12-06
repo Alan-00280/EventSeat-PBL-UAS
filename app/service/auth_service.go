@@ -36,13 +36,15 @@ func NewAuthService(
 	jwt *helper.JWTManager,
 	refreshTTL time.Duration,
 	appValidator *helper.AppValidator,
+	permissionSet *helper.PermissionSet,
 ) *AuthService {
 	return &AuthService{
-		users:        users,
-		tokens:       tokens,
-		jwt:          jwt,
-		refreshTTL:   refreshTTL,
-		appValidator: appValidator,
+		users:         users,
+		tokens:        tokens,
+		jwt:           jwt,
+		refreshTTL:    refreshTTL,
+		appValidator:  appValidator,
+		permissionSet: permissionSet,
 	}
 }
 
@@ -212,9 +214,9 @@ func (s *AuthService) Me(c *fiber.Ctx) error {
 		return helper.ErrUnauthorized("user tidak ditemukan")
 	}
 
-	return helper.Success(c, "user berhasil ditemukan", fiber.Map{
-		"user": user,
-		// "permissions": ISI PERMISSION YANG DIMILIKI,
+	return helper.Success(c, "user berhasil ditemukan", model.MeResponse{
+		User:        user,
+		Permissions: s.permissionSet.PermissionsForRole(user.Role),
 	})
 }
 
