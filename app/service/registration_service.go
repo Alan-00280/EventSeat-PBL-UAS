@@ -55,6 +55,10 @@ func mapRegistrationRepoError(err error) error {
 		return helper.NewAppError(http.StatusConflict, "TICKET_ALREADY_CHECKED_IN", "tiket sudah pernah digunakan untuk check-in", nil)
 	case errors.Is(err, repository.ErrTicketInvalid):
 		return helper.NewAppError(http.StatusBadRequest, "TICKET_INVALID", "tiket tidak aktif atau sudah dibatalkan", nil)
+	case errors.Is(err, repository.ErrScheduleOverlap):
+		return helper.NewAppError(http.StatusUnprocessableEntity, "SCHEDULE_OVERLAP", "jadwal sesi bertabrakan dengan sesi lain yang sudah didaftari", nil)
+	case errors.Is(err, repository.ErrMaxSessionsExceeded):
+		return helper.NewAppError(http.StatusUnprocessableEntity, "MAX_SESSIONS_EXCEEDED", "maksimal 3 sesi aktif diperbolehkan dalam satu event", nil)
 	default:
 		return helper.ErrInternal(err)
 	}
@@ -72,7 +76,10 @@ func (s *RegistrationService) RegisterSession(c *fiber.Ctx) error {
 		return err
 	}
 
-	detail, err := s.repo.RegisterSession(c.UserContext(), actor.UserID, sessionID)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	detail, err := s.repo.RegisterSession(ctx, actor.UserID, sessionID)
 	if err != nil {
 		return mapRegistrationRepoError(err)
 	}
@@ -88,7 +95,10 @@ func (s *RegistrationService) ListMine(c *fiber.Ctx) error {
 		return helper.ErrUnauthorized("autentikasi diperlukan")
 	}
 
-	items, err := s.repo.FindByUserID(c.UserContext(), actor.UserID)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	items, err := s.repo.FindByUserID(ctx, actor.UserID)
 	if err != nil {
 		return helper.ErrInternal(err)
 	}
@@ -108,7 +118,10 @@ func (s *RegistrationService) GetByID(c *fiber.Ctx) error {
 		return err
 	}
 
-	detail, err := s.repo.FindDetailByID(c.UserContext(), regID)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	detail, err := s.repo.FindDetailByID(ctx, regID)
 	if err != nil {
 		return mapRegistrationRepoError(err)
 	}
@@ -141,8 +154,11 @@ func (s *RegistrationService) MoveSession(c *fiber.Ctx) error {
 		return helper.ErrValidation("data perpindahan sesi tidak valid", helper.ToValidationFields(errs))
 	}
 
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
 	// Cek kepemilikan terlebih dahulu sebelum menjalankan transaksi pindah sesi
-	existing, err := s.repo.FindDetailByID(c.UserContext(), regID)
+	existing, err := s.repo.FindDetailByID(ctx, regID)
 	if err != nil {
 		return mapRegistrationRepoError(err)
 	}
@@ -162,7 +178,7 @@ func (s *RegistrationService) MoveSession(c *fiber.Ctx) error {
 		return err
 	}
 
-	updated, err := s.repo.MoveSession(c.UserContext(), regID, existing.UserID, req.TargetSessionID)
+	updated, err := s.repo.MoveSession(ctx, regID, existing.UserID, req.TargetSessionID)
 	if err != nil {
 		return mapRegistrationRepoError(err)
 	}
@@ -182,7 +198,10 @@ func (s *RegistrationService) Cancel(c *fiber.Ctx) error {
 		return err
 	}
 
-	existing, err := s.repo.FindDetailByID(c.UserContext(), regID)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	existing, err := s.repo.FindDetailByID(ctx, regID)
 	if err != nil {
 		return mapRegistrationRepoError(err)
 	}
@@ -191,7 +210,7 @@ func (s *RegistrationService) Cancel(c *fiber.Ctx) error {
 		return err
 	}
 
-	if err := s.repo.CancelRegistration(c.UserContext(), regID, existing.UserID); err != nil {
+	if err := s.repo.CancelRegistration(ctx, regID, existing.UserID); err != nil {
 		return mapRegistrationRepoError(err)
 	}
 
@@ -210,7 +229,10 @@ func (s *RegistrationService) CheckIn(c *fiber.Ctx) error {
 		return helper.ErrValidation("data check-in tidak valid", helper.ToValidationFields(errs))
 	}
 
-	detail, err := s.repo.CheckIn(c.UserContext(), req.TicketCode)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	detail, err := s.repo.CheckIn(ctx, req.TicketCode)
 	if err != nil {
 		return mapRegistrationRepoError(err)
 	}
@@ -230,7 +252,10 @@ func (s *RegistrationService) ListParticipants(c *fiber.Ctx) error {
 		return err
 	}
 
-	participants, err := s.repo.ListParticipantsBySession(c.UserContext(), sessionID)
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	participants, err := s.repo.ListParticipantsBySession(ctx, sessionID)
 	if err != nil {
 		return mapRegistrationRepoError(err)
 	}
