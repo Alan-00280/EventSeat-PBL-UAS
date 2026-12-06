@@ -13,7 +13,6 @@ import (
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/routes"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/recover"
-	"github.com/hibiken/asynq"
 )
 
 const (
@@ -222,20 +221,4 @@ func httpStatusToCode(status int) string {
 	default:
 		return "HTTP_ERROR"
 	}
-}
-
-func NewAsynqRedisOpt(env *Env) asynq.RedisClientOpt {
-	return asynq.RedisClientOpt{
-		Addr:     env.RedisAddr(),
-		Password: env.RedisPassword,
-		DB:       env.RedisDB,
-	}
-}
-
-func NewAsynqClient(env *Env) *asynq.Client {
-	return asynq.NewClient(NewAsynqRedisOpt(env))
-}
-
-func NewAsynqInspector(env *Env) *asynq.Inspector {
-	return asynq.NewInspector(NewAsynqRedisOpt(env))
 }
