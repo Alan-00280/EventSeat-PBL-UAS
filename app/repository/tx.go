@@ -10,11 +10,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// TxRunner adalah kontrak minimal untuk mengeksekusi transaksi tunggal tanpa
+// retry otomatis (dipakai OutboxRelay dan NotificationWorker yang memiliki
+// side-effect eksternal).
+type TxRunner interface {
+	WithTxOnce(ctx context.Context, fn func(tx DBTX) error) error
+}
+
 // TxManager adalah satu-satunya tempat transaction dibuka dan ditutup.
 type TxManager struct {
 	pool        *pgxpool.Pool
 	maxAttempts int
 }
+
+var _ TxRunner = (*TxManager)(nil)
 
 func NewTxManager(pool *pgxpool.Pool) *TxManager {
 	return &TxManager{pool: pool, maxAttempts: 3}
