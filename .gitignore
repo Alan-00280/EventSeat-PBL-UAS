@@ -5,6 +5,7 @@ college/
 .env
 .env.*
 !.env.example
+!.env.test.example
 
 # Dependencies
 node_modules/
