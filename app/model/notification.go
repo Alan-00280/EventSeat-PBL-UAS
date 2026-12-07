@@ -11,6 +11,14 @@ const (
 	QueueNotifications = "notifications"
 )
 
+// OutboxEntry merepresentasikan input event yang ditulis ke tabel outbox dalam transaksi bisnis.
+type OutboxEntry struct {
+	AggregateType string
+	AggregateID   int
+	EventType     string
+	Payload       any
+}
+
 // OutboxEvent merepresentasikan satu baris pada tabel outbox PostgreSQL.
 type OutboxEvent struct {
 	ID            int64      `json:"id"`

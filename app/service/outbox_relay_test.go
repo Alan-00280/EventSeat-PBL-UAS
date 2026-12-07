@@ -19,15 +19,18 @@ import (
 )
 
 var (
-	_ repository.TxRunner         = (*fakePhase5TxRunner)(nil)
 	_ repository.OutboxRepository = (*fakePhase5OutboxRepo)(nil)
 	_ service.TaskEnqueuer        = (*fakeTaskEnqueuer)(nil)
 )
 
-type fakePhase5TxRunner struct{}
-
-func (f *fakePhase5TxRunner) WithTxOnce(_ context.Context, fn func(tx repository.DBTX) error) error {
+func noopTxOnce(_ context.Context, fn func(tx repository.DBTX) error) error {
 	return fn(nil)
+}
+
+func newTestOutboxRelay(repo repository.OutboxRepository, queue service.TaskEnqueuer) *service.OutboxRelay {
+	relay := service.NewOutboxRelay(nil, repo, queue, time.Second, 50, discardLogger())
+	service.SetRelayTxOnceForTest(relay, noopTxOnce)
+	return relay
 }
 
 type fakePhase5OutboxRepo struct {
@@ -43,7 +46,7 @@ func (f *fakePhase5OutboxRepo) WithTx(_ repository.DBTX) repository.OutboxReposi
 	return f
 }
 
-func (f *fakePhase5OutboxRepo) FetchPending(_ context.Context, limit int) ([]model.OutboxEvent, error) {
+func (f *fakePhase5OutboxRepo) FetchUnpublished(_ context.Context, limit int) ([]model.OutboxEvent, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -59,7 +62,7 @@ func (f *fakePhase5OutboxRepo) FetchPending(_ context.Context, limit int) ([]mod
 	return out, nil
 }
 
-func (f *fakePhase5OutboxRepo) MarkProcessed(_ context.Context, ids []int64) error {
+func (f *fakePhase5OutboxRepo) MarkPublished(_ context.Context, ids []int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -129,7 +132,7 @@ func TestOutboxRelay_RelayOnce(t *testing.T) {
 			},
 		}
 		queue := &fakeTaskEnqueuer{}
-		relay := service.NewOutboxRelay(&fakePhase5TxRunner{}, repo, queue, time.Second, 50, discardLogger())
+		relay := newTestOutboxRelay(repo, queue)
 
 		if err := relay.RelayOnce(context.Background()); err != nil {
 			t.Fatalf("RelayOnce unexpected error: %v", err)
@@ -185,7 +188,7 @@ func TestOutboxRelay_RelayOnce(t *testing.T) {
 			},
 		}
 		queue := &fakeTaskEnqueuer{}
-		relay := service.NewOutboxRelay(&fakePhase5TxRunner{}, repo, queue, time.Second, 50, discardLogger())
+		relay := newTestOutboxRelay(repo, queue)
 
 		if err := relay.RelayOnce(context.Background()); err != nil {
 			t.Fatalf("RelayOnce unexpected error: %v", err)
@@ -219,7 +222,7 @@ func TestOutboxRelay_RelayOnce(t *testing.T) {
 		queue := &fakeTaskEnqueuer{
 			errForID: map[int64]error{12: redisDownErr},
 		}
-		relay := service.NewOutboxRelay(&fakePhase5TxRunner{}, repo, queue, time.Second, 50, discardLogger())
+		relay := newTestOutboxRelay(repo, queue)
 
 		err := relay.RelayOnce(context.Background())
 		if !errors.Is(err, redisDownErr) {
@@ -246,7 +249,7 @@ func TestOutboxRelay_RelayOnce(t *testing.T) {
 		queue := &fakeTaskEnqueuer{
 			errForID: map[int64]error{21: asynq.ErrTaskIDConflict},
 		}
-		relay := service.NewOutboxRelay(&fakePhase5TxRunner{}, repo, queue, time.Second, 50, discardLogger())
+		relay := newTestOutboxRelay(repo, queue)
 
 		if err := relay.RelayOnce(context.Background()); err != nil {
 			t.Fatalf("RelayOnce unexpected error on ErrTaskIDConflict: %v", err)

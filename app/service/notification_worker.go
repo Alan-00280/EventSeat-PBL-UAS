@@ -16,28 +16,35 @@ import (
 // NotificationWorker memproses task Asynq notifikasi secara idempoten dengan
 // mengklaim outbox_id di PostgreSQL sebelum memanggil Mailer di dalam WithTxOnce.
 type NotificationWorker struct {
-	tx            repository.TxRunner
+	tx            *repository.TxManager
+	withTxOnce    func(context.Context, func(repository.DBTX) error) error
 	users         repository.UserRepository
 	registrations repository.RegistrationRepository
 	notifications repository.NotificationRepository
-	mailer        Mailer
+	mailer        helper.Mailer
 	logger        *slog.Logger
 }
 
 func NewNotificationWorker(
-	tx repository.TxRunner,
+	tx *repository.TxManager,
 	users repository.UserRepository,
 	registrations repository.RegistrationRepository,
 	notifications repository.NotificationRepository,
-	mailer Mailer,
+	mailer helper.Mailer,
 	logger *slog.Logger,
 ) *NotificationWorker {
 	if logger == nil {
 		logger = slog.Default()
 	}
 
+	var withTxOnce func(context.Context, func(repository.DBTX) error) error
+	if tx != nil {
+		withTxOnce = tx.WithTxOnce
+	}
+
 	return &NotificationWorker{
 		tx:            tx,
+		withTxOnce:    withTxOnce,
 		users:         users,
 		registrations: registrations,
 		notifications: notifications,
@@ -53,7 +60,7 @@ func (w *NotificationWorker) HandleSend(ctx context.Context, t *asynq.Task) erro
 	if t == nil {
 		return fmt.Errorf("%w: task tidak boleh nil", asynq.SkipRetry)
 	}
-	if w.tx == nil || w.users == nil || w.notifications == nil || w.mailer == nil {
+	if w.withTxOnce == nil || w.users == nil || w.notifications == nil || w.mailer == nil {
 		return errors.New("notification worker belum terkonfigurasi lengkap")
 	}
 
@@ -113,7 +120,7 @@ func (w *NotificationWorker) HandleSend(ctx context.Context, t *asynq.Task) erro
 	}
 
 	alreadySent := false
-	err = w.tx.WithTxOnce(ctx, func(tx repository.DBTX) error {
+	err = w.withTxOnce(ctx, func(tx repository.DBTX) error {
 		claimed, err := w.notifications.WithTx(tx).Claim(ctx, model.Notification{
 			OutboxID:  job.OutboxID,
 			UserID:    user.ID,

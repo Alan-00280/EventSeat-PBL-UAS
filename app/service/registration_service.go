@@ -15,20 +15,23 @@ import (
 )
 
 type RegistrationService struct {
-	repo      repository.RegistrationRepository
-	perms     *helper.PermissionSet
-	validator *helper.AppValidator
+	repo         repository.RegistrationRepository
+	perms        *helper.PermissionSet
+	validator    *helper.AppValidator
+	activityLogs repository.ActivityLogRepository
 }
 
 func NewRegistrationService(
 	repo repository.RegistrationRepository,
 	perms *helper.PermissionSet,
 	validator *helper.AppValidator,
+	activityLogs repository.ActivityLogRepository,
 ) *RegistrationService {
 	return &RegistrationService{
-		repo:      repo,
-		perms:     perms,
-		validator: validator,
+		repo:         repo,
+		perms:        perms,
+		validator:    validator,
+		activityLogs: activityLogs,
 	}
 }
 
@@ -80,6 +83,7 @@ func mapRegistrationRepoError(err error) error {
 // @Security     BearerAuth
 // @Router       /sessions/{id}/register [post]
 func (s *RegistrationService) RegisterSession(c *fiber.Ctx) error {
+	startedAt := time.Now()
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
 		return helper.ErrUnauthorized("autentikasi diperlukan")
@@ -97,6 +101,12 @@ func (s *RegistrationService) RegisterSession(c *fiber.Ctx) error {
 	if err != nil {
 		return mapRegistrationRepoError(err)
 	}
+
+	helper.RecordActivity(s.activityLogs, c, actor.UserID, model.ActivityActionRegisterSession, map[string]any{
+		"registration_id": detail.ID,
+		"session_id":      detail.SessionID,
+		"ticket_code":     detail.TicketCode,
+	}, startedAt)
 
 	location := fmt.Sprintf("/api/v1/registrations/%d", detail.ID)
 	return helper.Created(c, "pendaftaran sesi berhasil", detail, location)
@@ -185,6 +195,7 @@ func (s *RegistrationService) GetByID(c *fiber.Ctx) error {
 // @Security     BearerAuth
 // @Router       /registrations/{id}/move [post]
 func (s *RegistrationService) MoveSession(c *fiber.Ctx) error {
+	startedAt := time.Now()
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
 		return helper.ErrUnauthorized("autentikasi diperlukan")
@@ -233,6 +244,13 @@ func (s *RegistrationService) MoveSession(c *fiber.Ctx) error {
 		return mapRegistrationRepoError(err)
 	}
 
+	helper.RecordActivity(s.activityLogs, c, actor.UserID, model.ActivityActionMoveSession, map[string]any{
+		"registration_id": updated.ID,
+		"from_session_id": existing.SessionID,
+		"session_id":      updated.SessionID,
+		"ticket_code":     updated.TicketCode,
+	}, startedAt)
+
 	return helper.Success(c, "perpindahan sesi berhasil", updated)
 }
 
@@ -250,6 +268,7 @@ func (s *RegistrationService) MoveSession(c *fiber.Ctx) error {
 // @Security     BearerAuth
 // @Router       /registrations/{id} [delete]
 func (s *RegistrationService) Cancel(c *fiber.Ctx) error {
+	startedAt := time.Now()
 	actor, ok := helper.AuthUserFromFiber(c)
 	if !ok {
 		return helper.ErrUnauthorized("autentikasi diperlukan")
@@ -276,6 +295,12 @@ func (s *RegistrationService) Cancel(c *fiber.Ctx) error {
 		return mapRegistrationRepoError(err)
 	}
 
+	helper.RecordActivity(s.activityLogs, c, actor.UserID, model.ActivityActionCancelTicket, map[string]any{
+		"registration_id": existing.ID,
+		"session_id":      existing.SessionID,
+		"ticket_code":     existing.TicketCode,
+	}, startedAt)
+
 	return helper.NoContent(c)
 }
 
@@ -296,6 +321,7 @@ func (s *RegistrationService) Cancel(c *fiber.Ctx) error {
 // @Security     BearerAuth
 // @Router       /checkin [post]
 func (s *RegistrationService) CheckIn(c *fiber.Ctx) error {
+	startedAt := time.Now()
 	var req model.CheckInRequest
 	if err := c.BodyParser(&req); err != nil {
 		return helper.ErrBadRequest("INVALID_JSON", "format JSON request tidak valid")
@@ -313,6 +339,17 @@ func (s *RegistrationService) CheckIn(c *fiber.Ctx) error {
 	if err != nil {
 		return mapRegistrationRepoError(err)
 	}
+
+	actorID := 0
+	if actor, ok := helper.AuthUserFromFiber(c); ok {
+		actorID = actor.UserID
+	}
+	helper.RecordActivity(s.activityLogs, c, actorID, model.ActivityActionCheckIn, map[string]any{
+		"registration_id":     detail.ID,
+		"participant_user_id": detail.UserID,
+		"session_id":          detail.SessionID,
+		"ticket_code":         detail.TicketCode,
+	}, startedAt)
 
 	return helper.Success(c, "check-in tiket berhasil", detail)
 }

@@ -11,7 +11,6 @@ import (
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/repository"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/helper"
 	"github.com/gofiber/fiber/v2"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type FeedbackService struct {
@@ -35,17 +34,18 @@ func NewFeedbackService(
 	}
 }
 
-func parseObjectIDParam(c *fiber.Ctx, name string) (bson.ObjectID, error) {
+func parseFeedbackIDParam(c *fiber.Ctx, name string) (string, error) {
 	raw := strings.TrimSpace(c.Params(name))
-	oid, err := bson.ObjectIDFromHex(raw)
-	if err != nil {
-		return bson.NilObjectID, helper.ErrBadRequest("INVALID_OBJECT_ID", fmt.Sprintf("parameter %s harus berupa BSON ObjectID hex yang valid", name))
+	if raw == "" {
+		return "", helper.ErrBadRequest("INVALID_OBJECT_ID", fmt.Sprintf("parameter %s harus berupa BSON ObjectID hex yang valid", name))
 	}
-	return oid, nil
+	return raw, nil
 }
 
 func mapFeedbackRepoError(err error) error {
 	switch {
+	case errors.Is(err, repository.ErrInvalidID):
+		return helper.ErrBadRequest("INVALID_OBJECT_ID", "parameter id harus berupa BSON ObjectID hex yang valid")
 	case errors.Is(err, repository.ErrNotFound):
 		return helper.ErrNotFound("ulasan tidak ditemukan")
 	case errors.Is(err, repository.ErrDuplicate):
@@ -137,20 +137,16 @@ func (s *FeedbackService) ListBySession(c *fiber.Ctx) error {
 		limit = parsedLimit
 	}
 
-	var afterID *bson.ObjectID
-	if rawCursor := strings.TrimSpace(c.Query("cursor")); rawCursor != "" {
-		oid, err := bson.ObjectIDFromHex(rawCursor)
-		if err != nil {
-			return helper.ErrBadRequest("INVALID_CURSOR", "parameter cursor harus berupa BSON ObjectID hex yang valid")
-		}
-		afterID = &oid
-	}
+	cursor := strings.TrimSpace(c.Query("cursor"))
 
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
-	items, hasMore, err := s.feedbackRepo.ListBySessionCursor(ctx, sessionID, afterID, limit)
+	items, hasMore, err := s.feedbackRepo.ListBySessionCursor(ctx, sessionID, cursor, limit)
 	if err != nil {
+		if errors.Is(err, repository.ErrInvalidID) {
+			return helper.ErrBadRequest("INVALID_CURSOR", "parameter cursor harus berupa BSON ObjectID hex yang valid")
+		}
 		return helper.ErrInternal(err)
 	}
 
@@ -282,7 +278,7 @@ func (s *FeedbackService) Update(c *fiber.Ctx) error {
 		return helper.ErrUnauthorized("autentikasi diperlukan")
 	}
 
-	feedbackID, err := parseObjectIDParam(c, "id")
+	feedbackID, err := parseFeedbackIDParam(c, "id")
 	if err != nil {
 		return err
 	}
@@ -360,7 +356,7 @@ func (s *FeedbackService) Delete(c *fiber.Ctx) error {
 		return helper.ErrUnauthorized("autentikasi diperlukan")
 	}
 
-	feedbackID, err := parseObjectIDParam(c, "id")
+	feedbackID, err := parseFeedbackIDParam(c, "id")
 	if err != nil {
 		return err
 	}
@@ -409,7 +405,7 @@ func (s *FeedbackService) AddReply(c *fiber.Ctx) error {
 		return helper.ErrUnauthorized("autentikasi diperlukan")
 	}
 
-	feedbackID, err := parseObjectIDParam(c, "id")
+	feedbackID, err := parseFeedbackIDParam(c, "id")
 	if err != nil {
 		return err
 	}
@@ -458,7 +454,7 @@ func (s *FeedbackService) VoteHelpful(c *fiber.Ctx) error {
 		return helper.ErrUnauthorized("autentikasi diperlukan")
 	}
 
-	feedbackID, err := parseObjectIDParam(c, "id")
+	feedbackID, err := parseFeedbackIDParam(c, "id")
 	if err != nil {
 		return err
 	}

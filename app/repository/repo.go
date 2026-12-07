@@ -8,6 +8,7 @@ import "errors"
 var (
 	ErrNotFound  = errors.New("data tidak ditemukan")
 	ErrDuplicate = errors.New("data sudah ada")
+	ErrInvalidID = errors.New("format id tidak valid")
 
 	// ErrVersionConflict dipakai Optimistic Locking: baris ada, tetapi
 	// kolom version sudah berubah karena pihak lain menyimpan lebih dulu.

@@ -20,7 +20,7 @@ var (
 	_ repository.UserRepository         = (*fakePhase5WorkerUserRepo)(nil)
 	_ repository.RegistrationRepository = (*fakePhase5WorkerRegRepo)(nil)
 	_ repository.NotificationRepository = (*fakePhase5WorkerNotifRepo)(nil)
-	_ service.Mailer                    = (*fakePhase5Mailer)(nil)
+	_ helper.Mailer                     = (*fakePhase5Mailer)(nil)
 )
 
 type fakePhase5WorkerTxRunner struct {
@@ -48,6 +48,18 @@ func (f *fakePhase5WorkerTxRunner) WithTxOnce(_ context.Context, fn func(tx repo
 		return err
 	}
 	return nil
+}
+
+func newTestWorker(
+	notifRepo *fakePhase5WorkerNotifRepo,
+	userRepo repository.UserRepository,
+	regRepo repository.RegistrationRepository,
+	mailer helper.Mailer,
+) *service.NotificationWorker {
+	worker := service.NewNotificationWorker(nil, userRepo, regRepo, notifRepo, mailer, discardLogger())
+	txRunner := &fakePhase5WorkerTxRunner{notifRepo: notifRepo}
+	service.SetWorkerTxOnceForTest(worker, txRunner.WithTxOnce)
+	return worker
 }
 
 type fakePhase5WorkerUserRepo struct {
@@ -205,14 +217,7 @@ func TestNotificationWorker_HandleSend(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				notifRepo := &fakePhase5WorkerNotifRepo{byOutbox: make(map[int64]model.Notification)}
-				worker := service.NewNotificationWorker(
-					&fakePhase5WorkerTxRunner{notifRepo: notifRepo},
-					tc.user,
-					&fakePhase5WorkerRegRepo{},
-					notifRepo,
-					tc.mail,
-					discardLogger(),
-				)
+				worker := newTestWorker(notifRepo, tc.user, &fakePhase5WorkerRegRepo{}, tc.mail)
 
 				err := worker.HandleSend(context.Background(), tc.task)
 				if !errors.Is(err, asynq.SkipRetry) {
@@ -231,14 +236,7 @@ func TestNotificationWorker_HandleSend(t *testing.T) {
 			7: {ID: 7, Username: "budi", Email: "budi@example.com", IsActive: true},
 		}}
 		mailer := &fakePhase5Mailer{sendErr: errors.New("smtp timeout")}
-		worker := service.NewNotificationWorker(
-			&fakePhase5WorkerTxRunner{notifRepo: notifRepo},
-			userRepo,
-			&fakePhase5WorkerRegRepo{},
-			notifRepo,
-			mailer,
-			discardLogger(),
-		)
+		worker := newTestWorker(notifRepo, userRepo, &fakePhase5WorkerRegRepo{}, mailer)
 
 		task := makeJobTask(t, model.NotificationJob{OutboxID: 10, EventType: model.OutboxEventTicketSend, Payload: validPayload})
 		err := worker.HandleSend(context.Background(), task)
@@ -268,14 +266,7 @@ func TestNotificationWorker_HandleSend(t *testing.T) {
 			7: {ID: 7, Username: "budi", Email: "budi@example.com", IsActive: true},
 		}}
 		mailer := &fakePhase5Mailer{}
-		worker := service.NewNotificationWorker(
-			&fakePhase5WorkerTxRunner{notifRepo: notifRepo},
-			userRepo,
-			&fakePhase5WorkerRegRepo{},
-			notifRepo,
-			mailer,
-			discardLogger(),
-		)
+		worker := newTestWorker(notifRepo, userRepo, &fakePhase5WorkerRegRepo{}, mailer)
 
 		task := makeJobTask(t, model.NotificationJob{OutboxID: 20, EventType: model.OutboxEventTicketSend, Payload: validPayload})
 		if err := worker.HandleSend(context.Background(), task); err != nil {
@@ -311,14 +302,7 @@ func TestNotificationWorker_HandleSend(t *testing.T) {
 				}}
 				regRepo := &fakePhase5WorkerRegRepo{details: map[int]model.RegistrationDetail{55: tc.detail}}
 				mailer := &fakePhase5Mailer{}
-				worker := service.NewNotificationWorker(
-					&fakePhase5WorkerTxRunner{notifRepo: notifRepo},
-					userRepo,
-					regRepo,
-					notifRepo,
-					mailer,
-					discardLogger(),
-				)
+				worker := newTestWorker(notifRepo, userRepo, regRepo, mailer)
 
 				task := makeJobTask(t, model.NotificationJob{OutboxID: 30, EventType: model.OutboxEventReminderH1, Payload: validPayload})
 				if err := worker.HandleSend(context.Background(), task); err != nil {

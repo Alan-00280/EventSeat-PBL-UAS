@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -15,14 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type OutboxEntry struct {
-	AggregateType string
-	AggregateID   int
-	EventType     string
-	Payload       any
-}
-
 type RegistrationRepository interface {
+	WithTx(tx DBTX) RegistrationRepository
 	RegisterSession(ctx context.Context, userID, sessionID int) (model.RegistrationDetail, error)
 	FindByUserID(ctx context.Context, userID int) ([]model.RegistrationDetail, error)
 	FindDetailByID(ctx context.Context, id int) (model.RegistrationDetail, error)
@@ -34,11 +27,31 @@ type RegistrationRepository interface {
 }
 
 type RegistrationPGRepository struct {
-	pool *pgxpool.Pool
+	db     DBTX
+	tx     *TxManager
+	outbox OutboxRepository
 }
 
 func NewRegistrationRepository(pool *pgxpool.Pool) RegistrationRepository {
-	return &RegistrationPGRepository{pool: pool}
+	return &RegistrationPGRepository{
+		db:     pool,
+		tx:     NewTxManager(pool),
+		outbox: NewOutboxRepository(pool),
+	}
+}
+
+func (r *RegistrationPGRepository) WithTx(tx DBTX) RegistrationRepository {
+	return &RegistrationPGRepository{
+		db:     tx,
+		outbox: r.outbox.WithTx(tx),
+	}
+}
+
+func (r *RegistrationPGRepository) inTx(ctx context.Context, fn func(tx DBTX) error) error {
+	if r.tx != nil {
+		return r.tx.WithTx(ctx, fn)
+	}
+	return fn(r.db)
 }
 
 func generateTicketCode() (string, error) {
@@ -49,30 +62,10 @@ func generateTicketCode() (string, error) {
 	return fmt.Sprintf("TCK-%s", strings.ToUpper(hex.EncodeToString(b))), nil
 }
 
-func insertOutboxTx(ctx context.Context, tx pgx.Tx, entry OutboxEntry) error {
-	raw, err := json.Marshal(entry.Payload)
-	if err != nil {
-		return fmt.Errorf("marshal payload outbox: %w", err)
-	}
-
-	_, err = tx.Exec(ctx,
-		`INSERT INTO outbox (aggregate_type, aggregate_id, event_type, payload)
-		 VALUES ($1, $2, $3, $4::jsonb)`,
-		entry.AggregateType,
-		entry.AggregateID,
-		entry.EventType,
-		string(raw),
-	)
-	if err != nil {
-		return fmt.Errorf("insert outbox: %w", err)
-	}
-	return nil
-}
-
 func (r *RegistrationPGRepository) RegisterSession(ctx context.Context, userID, sessionID int) (model.RegistrationDetail, error) {
 	var detail model.RegistrationDetail
 
-	err := WithTx(ctx, r.pool, func(tx pgx.Tx) error {
+	err := r.inTx(ctx, func(tx DBTX) error {
 		// 1. Row lock akun peserta untuk mencegah race condition dari user yang sama
 		var userEmail, username string
 		var isActive bool
@@ -219,21 +212,22 @@ func (r *RegistrationPGRepository) RegisterSession(ctx context.Context, userID, 
 			return fmt.Errorf("insert registration: %w", err)
 		}
 
-		// 6. Rekam Transactional Outbox (ticket.send & reminder.h1)
-		outboxPayload := map[string]any{
-			"registration_id": detail.ID,
-			"user_id":         userID,
-			"username":        username,
-			"email":           userEmail,
-			"session_id":      sessionID,
-			"session_name":    detail.SessionName,
-			"event_title":     detail.EventTitle,
-			"event_venue":     detail.EventVenue,
-			"start_time":      detail.SessionStartTime,
-			"ticket_code":     detail.TicketCode,
+		outboxTx := r.outbox.WithTx(tx)
+		startTime := detail.SessionStartTime
+		outboxPayload := model.RegistrationOutboxPayload{
+			RegistrationID: detail.ID,
+			UserID:         userID,
+			Username:       username,
+			Email:          userEmail,
+			SessionID:      sessionID,
+			SessionName:    detail.SessionName,
+			EventTitle:     detail.EventTitle,
+			EventVenue:     detail.EventVenue,
+			StartTime:      &startTime,
+			TicketCode:     detail.TicketCode,
 		}
 
-		if err := insertOutboxTx(ctx, tx, OutboxEntry{
+		if err := outboxTx.Insert(ctx, model.OutboxEntry{
 			AggregateType: model.OutboxAggregateRegistration,
 			AggregateID:   detail.ID,
 			EventType:     model.OutboxEventTicketSend,
@@ -242,7 +236,7 @@ func (r *RegistrationPGRepository) RegisterSession(ctx context.Context, userID, 
 			return err
 		}
 
-		if err := insertOutboxTx(ctx, tx, OutboxEntry{
+		if err := outboxTx.Insert(ctx, model.OutboxEntry{
 			AggregateType: model.OutboxAggregateRegistration,
 			AggregateID:   detail.ID,
 			EventType:     model.OutboxEventReminderH1,
@@ -262,7 +256,7 @@ func (r *RegistrationPGRepository) RegisterSession(ctx context.Context, userID, 
 }
 
 func (r *RegistrationPGRepository) FindByUserID(ctx context.Context, userID int) ([]model.RegistrationDetail, error) {
-	rows, err := r.pool.Query(ctx,
+	rows, err := r.db.Query(ctx,
 		`SELECT reg.id, reg.user_id, reg.session_id, reg.ticket_code, reg.status,
 		        reg.checked_in_at, reg.created_at, reg.updated_at,
 		        s.name, s.start_time, s.end_time,
@@ -303,7 +297,7 @@ func (r *RegistrationPGRepository) FindByUserID(ctx context.Context, userID int)
 func (r *RegistrationPGRepository) FindDetailByID(ctx context.Context, id int) (model.RegistrationDetail, error) {
 	var d model.RegistrationDetail
 
-	err := r.pool.QueryRow(ctx,
+	err := r.db.QueryRow(ctx,
 		`SELECT reg.id, reg.user_id, reg.session_id, reg.ticket_code, reg.status,
 		        reg.checked_in_at, reg.created_at, reg.updated_at,
 		        s.name, s.start_time, s.end_time,
@@ -332,7 +326,7 @@ func (r *RegistrationPGRepository) FindDetailByID(ctx context.Context, id int) (
 func (r *RegistrationPGRepository) FindBySessionAndUser(ctx context.Context, sessionID, userID int) (model.Registration, error) {
 	var reg model.Registration
 
-	err := r.pool.QueryRow(ctx,
+	err := r.db.QueryRow(ctx,
 		`SELECT id, user_id, session_id, ticket_code, status, checked_in_at, created_at, updated_at
 		 FROM registrations
 		 WHERE session_id = $1 AND user_id = $2
@@ -356,7 +350,7 @@ func (r *RegistrationPGRepository) FindBySessionAndUser(ctx context.Context, ses
 func (r *RegistrationPGRepository) MoveSession(ctx context.Context, registrationID, actorUserID, targetSessionID int) (model.RegistrationDetail, error) {
 	var updated model.RegistrationDetail
 
-	err := WithTx(ctx, r.pool, func(tx pgx.Tx) error {
+	err := r.inTx(ctx, func(tx DBTX) error {
 		// 0. Kunci baris user terlebih dahulu (urutan lock seragam dengan RegisterSession)
 		var userExists int
 		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, actorUserID).Scan(&userExists); err != nil {
@@ -547,22 +541,24 @@ func (r *RegistrationPGRepository) MoveSession(ctx context.Context, registration
 			return fmt.Errorf("mengambil username dan email untuk outbox: %w", err)
 		}
 
-		if err := insertOutboxTx(ctx, tx, OutboxEntry{
+		startTime := updated.SessionStartTime
+		movedFrom := currentSessionID
+		if err := r.outbox.WithTx(tx).Insert(ctx, model.OutboxEntry{
 			AggregateType: model.OutboxAggregateRegistration,
 			AggregateID:   updated.ID,
 			EventType:     model.OutboxEventTicketSend,
-			Payload: map[string]any{
-				"registration_id": updated.ID,
-				"user_id":         actorUserID,
-				"username":        username,
-				"email":           email,
-				"session_id":      targetSessionID,
-				"session_name":    updated.SessionName,
-				"event_title":     updated.EventTitle,
-				"event_venue":     updated.EventVenue,
-				"start_time":      updated.SessionStartTime,
-				"ticket_code":     updated.TicketCode,
-				"moved_from":      currentSessionID,
+			Payload: model.RegistrationOutboxPayload{
+				RegistrationID: updated.ID,
+				UserID:         actorUserID,
+				Username:       username,
+				Email:          email,
+				SessionID:      targetSessionID,
+				SessionName:    updated.SessionName,
+				EventTitle:     updated.EventTitle,
+				EventVenue:     updated.EventVenue,
+				StartTime:      &startTime,
+				TicketCode:     updated.TicketCode,
+				MovedFrom:      &movedFrom,
 			},
 		}); err != nil {
 			return err
@@ -579,7 +575,7 @@ func (r *RegistrationPGRepository) MoveSession(ctx context.Context, registration
 }
 
 func (r *RegistrationPGRepository) CancelRegistration(ctx context.Context, registrationID, actorUserID int) error {
-	return WithTx(ctx, r.pool, func(tx pgx.Tx) error {
+	return r.inTx(ctx, func(tx DBTX) error {
 		var sessionID int
 		var status, ticketCode string
 
@@ -634,19 +630,19 @@ func (r *RegistrationPGRepository) CancelRegistration(ctx context.Context, regis
 			return fmt.Errorf("mengambil username dan email untuk outbox: %w", err)
 		}
 
-		if err := insertOutboxTx(ctx, tx, OutboxEntry{
+		if err := r.outbox.WithTx(tx).Insert(ctx, model.OutboxEntry{
 			AggregateType: model.OutboxAggregateRegistration,
 			AggregateID:   registrationID,
 			EventType:     model.OutboxEventRegistrationCancelled,
-			Payload: map[string]any{
-				"registration_id": registrationID,
-				"user_id":         actorUserID,
-				"username":        username,
-				"email":           email,
-				"session_id":      sessionID,
-				"session_name":    sessionName,
-				"event_title":     eventTitle,
-				"ticket_code":     ticketCode,
+			Payload: model.RegistrationOutboxPayload{
+				RegistrationID: registrationID,
+				UserID:         actorUserID,
+				Username:       username,
+				Email:          email,
+				SessionID:      sessionID,
+				SessionName:    sessionName,
+				EventTitle:     eventTitle,
+				TicketCode:     ticketCode,
 			},
 		}); err != nil {
 			return err
@@ -659,7 +655,7 @@ func (r *RegistrationPGRepository) CancelRegistration(ctx context.Context, regis
 func (r *RegistrationPGRepository) CheckIn(ctx context.Context, ticketCode string) (model.RegistrationDetail, error) {
 	var detail model.RegistrationDetail
 
-	err := r.pool.QueryRow(ctx,
+	err := r.db.QueryRow(ctx,
 		`WITH updated AS (
 			UPDATE registrations
 			SET status = 'checked_in',
@@ -696,7 +692,7 @@ func (r *RegistrationPGRepository) CheckIn(ctx context.Context, ticketCode strin
 	// Diagnosa kenapa update 0 baris: tidak ditemukan vs sudah check-in vs sudah cancelled
 	var existingStatus string
 	var checkedInAt *time.Time
-	errLookup := r.pool.QueryRow(ctx,
+	errLookup := r.db.QueryRow(ctx,
 		`SELECT status, checked_in_at FROM registrations WHERE ticket_code = $1`,
 		ticketCode,
 	).Scan(&existingStatus, &checkedInAt)
@@ -716,14 +712,14 @@ func (r *RegistrationPGRepository) CheckIn(ctx context.Context, ticketCode strin
 
 func (r *RegistrationPGRepository) ListParticipantsBySession(ctx context.Context, sessionID int) ([]model.ParticipantRow, error) {
 	var sessionExists bool
-	if err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions WHERE id = $1)`, sessionID).Scan(&sessionExists); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions WHERE id = $1)`, sessionID).Scan(&sessionExists); err != nil {
 		return nil, fmt.Errorf("cek eksistensi sesi: %w", err)
 	}
 	if !sessionExists {
 		return nil, ErrNotFound
 	}
 
-	rows, err := r.pool.Query(ctx,
+	rows, err := r.db.Query(ctx,
 		`SELECT reg.id, reg.ticket_code, u.id, u.username, u.email,
 		        s.name, reg.status, reg.checked_in_at, reg.created_at
 		 FROM registrations reg

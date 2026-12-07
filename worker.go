@@ -2,13 +2,13 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/model"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/repository"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/service"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/config"
+	"github.com/Alan-00280/EventSeat-PBL-UAS.git/helper"
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -16,19 +16,16 @@ import (
 // startWorker menyalakan OutboxRelay dan asynq.Server tanpa memasang signal
 // handler sendiri sehingga main.go dapat menegakkan urutan graceful shutdown
 // Modul 11: tutup HTTP -> hentikan relay -> shutdown worker -> tutup DB.
-func startWorker(
-	parentCtx context.Context,
-	env *config.Env,
-	logger *slog.Logger,
-	pool *pgxpool.Pool,
-	userRepo repository.UserRepository,
-	regRepo repository.RegistrationRepository,
-	outboxRepo repository.OutboxRepository,
-	notifRepo repository.NotificationRepository,
-) (func(), error) {
+// Mengembalikan fungsi untuk menghentikan keduanya, atau nil bila gagal.
+func startWorker(ctx context.Context, env *config.Env, logger *slog.Logger, pool *pgxpool.Pool) func() {
+	userRepo := repository.NewUserRepository(pool)
+	regRepo := repository.NewRegistrationRepository(pool)
+	outboxRepo := repository.NewOutboxRepository(pool)
+	notifRepo := repository.NewNotificationRepository(pool)
 	txManager := repository.NewTxManager(pool)
+
+	mailer := helper.NewLogMailer(logger, env.MailerDelay, env.MailerFailEvery)
 	asynqClient := config.NewAsynqClient(env)
-	mailer := service.NewLogMailer(logger, env.MailerDelay, env.MailerFailEvery)
 
 	relay := service.NewOutboxRelay(
 		txManager,
@@ -55,27 +52,24 @@ func startWorker(
 
 	srv := config.NewWorkerServer(env, logger)
 	if err := srv.Start(mux); err != nil {
+		logger.Error("gagal menyalakan asynq worker server", slog.String("error", err.Error()))
 		_ = asynqClient.Close()
-		return nil, fmt.Errorf("menyalakan asynq worker server: %w", err)
+		return nil
 	}
 
-	workerCtx, cancelWorker := context.WithCancel(parentCtx)
-	relayDone := relay.Start(workerCtx)
+	relayDone := relay.Start(ctx)
 
-	logger.Info("BACKGROUND WORKER RUNNING",
+	logger.Info("worker berjalan",
 		slog.Int("concurrency", env.WorkerConcurrency),
 		slog.Duration("relay_interval", env.RelayInterval),
 		slog.Int("relay_batch", env.RelayBatch),
 	)
 
-	stop := func() {
-		cancelWorker()
+	return func() {
 		<-relayDone
 		srv.Shutdown()
 		if err := asynqClient.Close(); err != nil {
-			logger.Warn("FAIL TO CLOSE ASYNQ CLIENT", slog.String("error", err.Error()))
+			logger.Warn("gagal menutup asynq client", slog.String("error", err.Error()))
 		}
 	}
-
-	return stop, nil
 }

@@ -1,15 +1,10 @@
 package helper
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/model"
 )
-
-// ErrPermanentDelivery menandai kegagalan pengiriman email yang bersifat permanen
-// (misalnya alamat tujuan invalid) sehingga worker tidak perlu melakukan retry.
-var ErrPermanentDelivery = errors.New("pengiriman email gagal permanen")
 
 func NewAppError(statusCode int, code, message string, err error) *model.AppError {
 	return &model.AppError{

@@ -1,7 +1,8 @@
-package service
+package helper
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -9,7 +10,16 @@ import (
 	"time"
 
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/model"
-	"github.com/Alan-00280/EventSeat-PBL-UAS.git/helper"
+)
+
+var (
+	// ErrTemporaryDelivery menandai kegagalan sementara (mis. server sibuk/timeout)
+	// sehingga task layak di-retry oleh Asynq.
+	ErrTemporaryDelivery = errors.New("pengiriman email gagal sementara")
+
+	// ErrPermanentDelivery menandai kegagalan pengiriman email yang bersifat permanen
+	// (misalnya alamat tujuan invalid) sehingga worker tidak perlu melakukan retry.
+	ErrPermanentDelivery = errors.New("pengiriman email gagal permanen")
 )
 
 // Mailer adalah kontrak pengiriman pesan notifikasi ke saluran eksternal (mis. SMTP).
@@ -56,12 +66,12 @@ func (m *LogMailer) Send(ctx context.Context, msg model.NotificationMessage) err
 
 	addr := strings.TrimSpace(msg.Recipient)
 	if addr == "" || !strings.Contains(addr, "@") || strings.HasSuffix(strings.ToLower(addr), ".invalid") {
-		return fmt.Errorf("%w: alamat tujuan %q tidak valid", helper.ErrPermanentDelivery, msg.Recipient)
+		return fmt.Errorf("%w: alamat tujuan %q tidak valid", ErrPermanentDelivery, msg.Recipient)
 	}
 
 	attempt := m.counter.Add(1)
 	if m.failEvery > 0 && attempt%int64(m.failEvery) == 0 {
-		return fmt.Errorf("simulasi kegagalan sementara mailer pada pengiriman ke-%d", attempt)
+		return fmt.Errorf("%w: simulasi kegagalan sementara mailer pada pengiriman ke-%d", ErrTemporaryDelivery, attempt)
 	}
 
 	m.logger.Info("email_sent",

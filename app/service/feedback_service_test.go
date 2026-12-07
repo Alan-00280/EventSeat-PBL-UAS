@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sync"
 	"testing"
@@ -14,7 +15,6 @@ import (
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/helper"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/middleware"
 	"github.com/gofiber/fiber/v2"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 var _ repository.FeedbackRepository = (*fakeFeedbackRepo)(nil)
@@ -22,6 +22,7 @@ var _ repository.FeedbackRepository = (*fakeFeedbackRepo)(nil)
 type fakeFeedbackRepo struct {
 	repository.FeedbackRepository
 	mu        sync.Mutex
+	nextSeq   int
 	feedbacks map[string]model.Feedback
 	stats     model.FeedbackStatsResponse
 }
@@ -32,6 +33,7 @@ func newFakeFeedbackRepo(seed ...model.Feedback) *fakeFeedbackRepo {
 		m[fb.ID] = fb
 	}
 	return &fakeFeedbackRepo{
+		nextSeq:   1,
 		feedbacks: m,
 		stats: model.FeedbackStatsResponse{
 			Summary: []model.FeedbackStatsSummary{
@@ -57,7 +59,8 @@ func (f *fakeFeedbackRepo) Create(_ context.Context, fb model.Feedback) (model.F
 			return model.Feedback{}, repository.ErrDuplicate
 		}
 	}
-	oid := bson.NewObjectID().Hex()
+	oid := fmt.Sprintf("6739b2f1e2b0231456a7%04x", f.nextSeq)
+	f.nextSeq++
 	fb.ID = oid
 	fb.CreatedAt = time.Now().UTC()
 	fb.UpdatedAt = fb.CreatedAt
@@ -67,40 +70,40 @@ func (f *fakeFeedbackRepo) Create(_ context.Context, fb model.Feedback) (model.F
 	return fb, nil
 }
 
-func (f *fakeFeedbackRepo) FindByID(_ context.Context, id bson.ObjectID) (model.Feedback, error) {
+func (f *fakeFeedbackRepo) FindByID(_ context.Context, id string) (model.Feedback, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	fb, ok := f.feedbacks[id.Hex()]
+	fb, ok := f.feedbacks[id]
 	if !ok {
 		return model.Feedback{}, repository.ErrNotFound
 	}
 	return fb, nil
 }
 
-func (f *fakeFeedbackRepo) AddReply(_ context.Context, id bson.ObjectID, reply model.FeedbackReply) (model.Feedback, error) {
+func (f *fakeFeedbackRepo) AddReply(_ context.Context, id string, reply model.FeedbackReply) (model.Feedback, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	fb, ok := f.feedbacks[id.Hex()]
+	fb, ok := f.feedbacks[id]
 	if !ok {
 		return model.Feedback{}, repository.ErrNotFound
 	}
 	if len(fb.Replies) >= repository.MaxRepliesPerFeedback {
 		return model.Feedback{}, repository.ErrReplyLimitReached
 	}
-	reply.ReplyID = bson.NewObjectID().Hex()
+	reply.ReplyID = fmt.Sprintf("6739b3a0e2b0231456a7%04x", len(fb.Replies)+1)
 	reply.CreatedAt = time.Now().UTC()
 	fb.Replies = append(fb.Replies, reply)
-	f.feedbacks[id.Hex()] = fb
+	f.feedbacks[id] = fb
 	return fb, nil
 }
 
-func (f *fakeFeedbackRepo) AddHelpfulVote(_ context.Context, id bson.ObjectID, voterUserID int) (model.Feedback, error) {
+func (f *fakeFeedbackRepo) AddHelpfulVote(_ context.Context, id string, voterUserID int) (model.Feedback, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	fb, ok := f.feedbacks[id.Hex()]
+	fb, ok := f.feedbacks[id]
 	if !ok {
 		return model.Feedback{}, repository.ErrNotFound
 	}
@@ -114,7 +117,7 @@ func (f *fakeFeedbackRepo) AddHelpfulVote(_ context.Context, id bson.ObjectID, v
 	}
 	fb.VotedUserIDs = append(fb.VotedUserIDs, voterUserID)
 	fb.HelpfulVotes++
-	f.feedbacks[id.Hex()] = fb
+	f.feedbacks[id] = fb
 	return fb, nil
 }
 
@@ -186,7 +189,7 @@ func TestFeedbackServiceEndpoints(t *testing.T) {
 	})
 
 	t.Run("POST /feedback/:id/replies menolak 409 REPLY_LIMIT_REACHED saat 50 balasan", func(t *testing.T) {
-		oid := bson.NewObjectID().Hex()
+		oid := "6739b2f1e2b0231456a7bc99"
 		replies := make([]model.FeedbackReply, repository.MaxRepliesPerFeedback)
 		fbRepo := newFakeFeedbackRepo(model.Feedback{
 			ID:      oid,
@@ -213,7 +216,7 @@ func TestFeedbackServiceEndpoints(t *testing.T) {
 	})
 
 	t.Run("POST /feedback/:id/helpful idempoten dan tolak self-vote", func(t *testing.T) {
-		oid := bson.NewObjectID().Hex()
+		oid := "6739b2f1e2b0231456a7bc98"
 		fbRepo := newFakeFeedbackRepo(model.Feedback{
 			ID:           oid,
 			UserID:       3,

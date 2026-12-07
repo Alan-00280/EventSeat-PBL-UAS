@@ -1,4 +1,4 @@
-package routes
+package route
 
 import (
 	"context"
@@ -49,19 +49,38 @@ func Register(app *fiber.App, deps Dependencies) {
 	auth.Post("/logout", deps.AuthService.Logout)
 	auth.Get("/me", middleware.RequireAuth(deps.JWT), deps.AuthService.Me)
 
-	// USER MANAGEMENT
-	RegisterUserRoutes(api, deps)
+	// USER MANAGEMENT (/api/v1/users)
+	// RequireAuth selalu dipasang sebelum RequirePermission sesuai standar Modul 6.
+	if deps.UserService != nil {
+		users := api.Group("/users", middleware.RequireAuth(deps.JWT))
+		users.Get("/", middleware.RequirePermission(deps.Permissions, helper.PermUserList), deps.UserService.ListUsers)
+		// Hanya RequireAuth di route: ownership check atau bypass permission (user:read:any) ditegakkan di service.
+		users.Get("/:id", deps.UserService.GetUserByID)
+		// Hanya RequireAuth di route: ownership check atau bypass permission (user:update:any) ditegakkan di service.
+		users.Patch("/:id", middleware.RequireJSON, deps.UserService.PatchUser)
+		users.Delete("/:id", middleware.RequirePermission(deps.Permissions, helper.PermUserDelete), deps.UserService.DeleteUser)
+		users.Patch("/:id/role", middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermRoleAssign), deps.UserService.AssignRole)
+	}
 
-	// EVENT & SESSION MANAGEMENT
-	RegisterEventRoutes(api, deps)
+	// EVENT & SESSION MANAGEMENT (/api/v1/events, /api/v1/sessions)
+	requireAuth := middleware.RequireAuth(deps.JWT)
+	if deps.EventService != nil {
+		api.Get("/events", deps.EventService.ListEvents)
+		api.Get("/events/:id", deps.EventService.GetEventByID)
 
-	// NOTIFICATIONS & QUEUE MONITORING
-	RegisterNotificationRoutes(api, deps)
+		api.Post("/events", requireAuth, middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermEventCreate), deps.EventService.CreateEvent)
+		api.Put("/events/:id", requireAuth, middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermEventUpdateAny), deps.EventService.ReplaceEvent)
+		api.Patch("/events/:id", requireAuth, middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermEventUpdateAny), deps.EventService.PatchEvent)
+		api.Delete("/events/:id", requireAuth, middleware.RequirePermission(deps.Permissions, helper.PermEventDelete), deps.EventService.DeleteEvent)
+	}
+	if deps.SessionService != nil {
+		api.Post("/events/:id/sessions", requireAuth, middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermEventCreate), deps.SessionService.CreateSession)
+		api.Patch("/sessions/:id", requireAuth, middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermEventUpdateAny), deps.SessionService.PatchSession)
+		api.Delete("/sessions/:id", requireAuth, middleware.RequirePermission(deps.Permissions, helper.PermEventDelete), deps.SessionService.DeleteSession)
+	}
 
 	// REGISTRATIONS, TICKETS, CHECK-IN & PARTICIPANTS
 	if deps.RegistrationService != nil {
-		requireAuth := middleware.RequireAuth(deps.JWT)
-
 		api.Post("/sessions/:id/register", requireAuth, deps.RegistrationService.RegisterSession)
 		api.Get("/sessions/:id/participants", requireAuth, middleware.RequirePermission(deps.Permissions, helper.PermRegistrationList), deps.RegistrationService.ListParticipants)
 
@@ -73,10 +92,9 @@ func Register(app *fiber.App, deps Dependencies) {
 
 		api.Post("/checkin", requireAuth, middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermRegistrationIn), deps.RegistrationService.CheckIn)
 	}
+
 	// FEEDBACK & MONGODB ANALYTICS
 	if deps.FeedbackService != nil {
-		requireAuth := middleware.RequireAuth(deps.JWT)
-
 		api.Get("/sessions/:id/feedback", deps.FeedbackService.ListBySession)
 		api.Post("/sessions/:id/feedback", requireAuth, middleware.RequireJSON, deps.FeedbackService.Create)
 
@@ -86,6 +104,17 @@ func Register(app *fiber.App, deps Dependencies) {
 		feedback.Delete("/:id", requireAuth, deps.FeedbackService.Delete)
 		feedback.Post("/:id/replies", requireAuth, middleware.RequireJSON, middleware.RequirePermission(deps.Permissions, helper.PermFeedbackReply), deps.FeedbackService.AddReply)
 		feedback.Post("/:id/helpful", requireAuth, deps.FeedbackService.VoteHelpful)
+	}
+
+	// NOTIFICATIONS & QUEUE MONITORING
+	if deps.NotificationService != nil {
+		api.Get("/notifications/mine", requireAuth, deps.NotificationService.ListMine)
+		api.Get(
+			"/admin/queue",
+			requireAuth,
+			middleware.RequirePermission(deps.Permissions, helper.PermQueueMonitor),
+			deps.NotificationService.GetQueueStatus,
+		)
 	}
 }
 

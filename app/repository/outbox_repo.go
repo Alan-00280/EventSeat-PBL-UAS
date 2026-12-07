@@ -2,17 +2,19 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/model"
 )
 
-// OutboxRepository mengelola pembacaan batch outbox secara aman konkurensi
-// serta pembaruan status ke processed dan statistik backlog.
+// OutboxRepository mengelola penulisan event transaksi, pembacaan batch outbox
+// secara aman konkurensi, pembaruan status ke processed, dan statistik backlog.
 type OutboxRepository interface {
 	WithTx(tx DBTX) OutboxRepository
-	FetchPending(ctx context.Context, limit int) ([]model.OutboxEvent, error)
-	MarkProcessed(ctx context.Context, ids []int64) error
+	Insert(ctx context.Context, entry model.OutboxEntry) error
+	FetchUnpublished(ctx context.Context, limit int) ([]model.OutboxEvent, error)
+	MarkPublished(ctx context.Context, ids []int64) error
 	Stats(ctx context.Context) (model.OutboxStats, error)
 }
 
@@ -30,9 +32,30 @@ func (r *OutboxPGRepository) WithTx(tx DBTX) OutboxRepository {
 	return &OutboxPGRepository{db: tx}
 }
 
-// FetchPending mengambil batch baris outbox berstatus pending sambil mengunci baris
+// Insert menulis satu event domain ke tabel outbox menggunakan koneksi/transaksi aktif.
+func (r *OutboxPGRepository) Insert(ctx context.Context, entry model.OutboxEntry) error {
+	raw, err := json.Marshal(entry.Payload)
+	if err != nil {
+		return fmt.Errorf("marshal payload outbox: %w", err)
+	}
+
+	if _, err := r.db.Exec(ctx,
+		`INSERT INTO outbox (aggregate_type, aggregate_id, event_type, payload)
+		 VALUES ($1, $2, $3, $4::jsonb)`,
+		entry.AggregateType,
+		entry.AggregateID,
+		entry.EventType,
+		string(raw),
+	); err != nil {
+		return fmt.Errorf("insert outbox: %w", err)
+	}
+
+	return nil
+}
+
+// FetchUnpublished mengambil batch baris outbox berstatus pending sambil mengunci baris
 // dengan FOR UPDATE SKIP LOCKED agar multi-worker tidak memproses event yang sama.
-func (r *OutboxPGRepository) FetchPending(ctx context.Context, limit int) ([]model.OutboxEvent, error) {
+func (r *OutboxPGRepository) FetchUnpublished(ctx context.Context, limit int) ([]model.OutboxEvent, error) {
 	if limit < 1 {
 		limit = 100
 	}
@@ -77,8 +100,8 @@ func (r *OutboxPGRepository) FetchPending(ctx context.Context, limit int) ([]mod
 	return events, nil
 }
 
-// MarkProcessed menandai daftar ID outbox yang berhasil di-enqueue ke broker Redis.
-func (r *OutboxPGRepository) MarkProcessed(ctx context.Context, ids []int64) error {
+// MarkPublished menandai daftar ID outbox yang berhasil di-enqueue ke broker Redis.
+func (r *OutboxPGRepository) MarkPublished(ctx context.Context, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}

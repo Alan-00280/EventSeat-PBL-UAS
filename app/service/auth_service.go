@@ -28,6 +28,7 @@ type AuthService struct {
 	refreshTTL    time.Duration
 	appValidator  *helper.AppValidator
 	permissionSet *helper.PermissionSet
+	activityLogs  repository.ActivityLogRepository
 }
 
 func NewAuthService(
@@ -37,6 +38,7 @@ func NewAuthService(
 	refreshTTL time.Duration,
 	appValidator *helper.AppValidator,
 	permissionSet *helper.PermissionSet,
+	activityLogs repository.ActivityLogRepository,
 ) *AuthService {
 	return &AuthService{
 		users:         users,
@@ -45,6 +47,7 @@ func NewAuthService(
 		refreshTTL:    refreshTTL,
 		appValidator:  appValidator,
 		permissionSet: permissionSet,
+		activityLogs:  activityLogs,
 	}
 }
 
@@ -64,6 +67,7 @@ const refreshTokenByte = 32
 // @Failure      422   {object}  model.ErrorResponse  "VALIDATION_ERROR"
 // @Router       /auth/register [post]
 func (s *AuthService) Register(c *fiber.Ctx) error {
+	startedAt := time.Now()
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
@@ -100,6 +104,10 @@ func (s *AuthService) Register(c *fiber.Ctx) error {
 		return helper.ErrInternal(err)
 	}
 
+	helper.RecordActivity(s.activityLogs, c, user.ID, model.ActivityActionRegister, map[string]any{
+		"username": user.Username,
+	}, startedAt)
+
 	return helper.Created(c, "user berhasil didaftarkan", user, "/api/v1/users/"+strconv.Itoa(user.ID))
 }
 
@@ -118,6 +126,7 @@ func (s *AuthService) Register(c *fiber.Ctx) error {
 // @Failure      429   {object}  model.ErrorResponse  "RATE_LIMIT_EXCEEDED"
 // @Router       /auth/login [post]
 func (s *AuthService) Login(c *fiber.Ctx) error {
+	startedAt := time.Now()
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
@@ -150,6 +159,10 @@ func (s *AuthService) Login(c *fiber.Ctx) error {
 	if err != nil {
 		return helper.ErrInternal(err)
 	}
+
+	helper.RecordActivity(s.activityLogs, c, user.ID, model.ActivityActionLogin, map[string]any{
+		"username": user.Username,
+	}, startedAt)
 
 	return helper.Success(c, "login berhasil", pair)
 }

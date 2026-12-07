@@ -6,24 +6,14 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-// TxRunner adalah kontrak minimal untuk mengeksekusi transaksi tunggal tanpa
-// retry otomatis (dipakai OutboxRelay dan NotificationWorker yang memiliki
-// side-effect eksternal).
-type TxRunner interface {
-	WithTxOnce(ctx context.Context, fn func(tx DBTX) error) error
-}
 
 // TxManager adalah satu-satunya tempat transaction dibuka dan ditutup.
 type TxManager struct {
 	pool        *pgxpool.Pool
 	maxAttempts int
 }
-
-var _ TxRunner = (*TxManager)(nil)
 
 func NewTxManager(pool *pgxpool.Pool) *TxManager {
 	return &TxManager{pool: pool, maxAttempts: 3}
@@ -93,37 +83,6 @@ func (m *TxManager) runOnce(ctx context.Context, fn func(tx DBTX) error) error {
 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit transaction: %w", err)
-	}
-
-	return nil
-}
-
-// WithTx menjalankan fn di dalam satu transaction tingkat package.
-//
-// Fungsi ini dipertahankan untuk kompatibilitas dengan registration_repo,
-// yang masih memakai pgx.Tx secara langsung. Untuk kode baru, gunakan
-// TxManager.WithTx agar repository cukup bergantung pada DBTX dan retry
-// deadlock/serialization failure ikut ditangani.
-func WithTx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
-	tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		return fmt.Errorf("memulai transaksi database: %w", err)
-	}
-
-	defer func() {
-		if p := recover(); p != nil {
-			_ = tx.Rollback(ctx)
-			panic(p)
-		}
-	}()
-
-	if err := fn(tx); err != nil {
-		_ = tx.Rollback(ctx)
-		return err
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit transaksi database: %w", err)
 	}
 
 	return nil

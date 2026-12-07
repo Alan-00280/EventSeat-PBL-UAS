@@ -31,16 +31,17 @@ var _ TaskEnqueuer = (*asynq.Client)(nil)
 // OutboxRelay mem-polling tabel outbox PostgreSQL secara berkala dengan
 // FOR UPDATE SKIP LOCKED dan meneruskannya ke antrean Asynq secara idempoten.
 type OutboxRelay struct {
-	tx        repository.TxRunner
-	outbox    repository.OutboxRepository
-	queue     TaskEnqueuer
-	interval  time.Duration
-	batchSize int
-	logger    *slog.Logger
+	tx         *repository.TxManager
+	withTxOnce func(context.Context, func(repository.DBTX) error) error
+	outbox     repository.OutboxRepository
+	queue      TaskEnqueuer
+	interval   time.Duration
+	batchSize  int
+	logger     *slog.Logger
 }
 
 func NewOutboxRelay(
-	tx repository.TxRunner,
+	tx *repository.TxManager,
 	outbox repository.OutboxRepository,
 	queue TaskEnqueuer,
 	interval time.Duration,
@@ -57,13 +58,19 @@ func NewOutboxRelay(
 		logger = slog.Default()
 	}
 
+	var withTxOnce func(context.Context, func(repository.DBTX) error) error
+	if tx != nil {
+		withTxOnce = tx.WithTxOnce
+	}
+
 	return &OutboxRelay{
-		tx:        tx,
-		outbox:    outbox,
-		queue:     queue,
-		interval:  interval,
-		batchSize: batchSize,
-		logger:    logger,
+		tx:         tx,
+		withTxOnce: withTxOnce,
+		outbox:     outbox,
+		queue:      queue,
+		interval:   interval,
+		batchSize:  batchSize,
+		logger:     logger,
 	}
 }
 
@@ -101,16 +108,16 @@ func (r *OutboxRelay) Start(ctx context.Context) <-chan struct{} {
 // Hanya ID yang benar-benar sukses di-enqueue yang ditandai processed; bila terjadi
 // error di tengah batch, loop berhenti dan sisa baris tetap berstatus pending.
 func (r *OutboxRelay) RelayOnce(ctx context.Context) error {
-	if r.tx == nil || r.outbox == nil || r.queue == nil {
+	if r.withTxOnce == nil || r.outbox == nil || r.queue == nil {
 		return errors.New("outbox relay belum terkonfigurasi lengkap")
 	}
 
 	var partialEnqueueErr error
 
-	txErr := r.tx.WithTxOnce(ctx, func(tx repository.DBTX) error {
+	txErr := r.withTxOnce(ctx, func(tx repository.DBTX) error {
 		repoTx := r.outbox.WithTx(tx)
 
-		events, err := repoTx.FetchPending(ctx, r.batchSize)
+		events, err := repoTx.FetchUnpublished(ctx, r.batchSize)
 		if err != nil {
 			return err
 		}
@@ -132,7 +139,7 @@ func (r *OutboxRelay) RelayOnce(ctx context.Context) error {
 			return partialEnqueueErr
 		}
 
-		if err := repoTx.MarkProcessed(ctx, processedIDs); err != nil {
+		if err := repoTx.MarkPublished(ctx, processedIDs); err != nil {
 			return err
 		}
 
@@ -179,7 +186,7 @@ func (r *OutboxRelay) publish(ctx context.Context, e model.OutboxEvent) error {
 
 	task := asynq.NewTask(e.EventType, jobBytes)
 	if _, err := r.queue.EnqueueContext(ctx, task, opts...); err != nil {
-		// Bila relay crash tepat setelah enqueue namun sebelum commit MarkProcessed,
+		// Bila relay crash tepat setelah enqueue namun sebelum commit MarkPublished,
 		// TaskID yang sama akan memicu ErrTaskIDConflict dan aman dianggap sukses.
 		if errors.Is(err, asynq.ErrTaskIDConflict) {
 			return nil
