@@ -1,313 +1,241 @@
 # EventSeat
 
-<p align="center">
-  <a href="https://go.dev/" target="_blank"><img src="https://img.shields.io/badge/Go-1.24+-00ADD8?style=flat&logo=go&logoColor=white" alt="Go"></a>
-  <a href="https://gofiber.io/" target="_blank"><img src="https://img.shields.io/badge/Fiber-v2-00ACD7?style=flat&logo=gofiber&logoColor=white" alt="Fiber v2"></a>
-  <a href="https://www.postgresql.org/" target="_blank"><img src="https://img.shields.io/badge/PostgreSQL-16-336791?style=flat&logo=postgresql&logoColor=white" alt="PostgreSQL"></a>
-  <a href="https://jwt.io/" target="_blank"><img src="https://img.shields.io/badge/JWT-v5-000000?style=flat&logo=jsonwebtokens&logoColor=white" alt="JWT"></a>
-  <a href="https://redis.io/" target="_blank"><img src="https://img.shields.io/badge/Redis-7.x-DC382D?style=flat&logo=redis&logoColor=white" alt="Redis"></a>
-  <a href="https://www.mongodb.com/" target="_blank"><img src="https://img.shields.io/badge/MongoDB-7.x-47A248?style=flat&logo=mongodb&logoColor=white" alt="MongoDB"></a>
-</p>
+Backend REST API untuk mengelola acara kampus, sesi, pendaftaran dan tiket, check-in, ulasan peserta, serta notifikasi latar belakang. Implementasi menggunakan Go 1.26.5, Fiber v2, PostgreSQL, MongoDB, Redis, dan Asynq.
 
-Backend REST API berbasis **Go** dan **Fiber v2** untuk manajemen pendaftaran seminar, workshop, dan kompetisi kampus berkapasitas terbatas, beserta pengelolaan tiket event, notifikasi asinkron, dan feedback peserta.
+## Fitur yang tersedia
 
----
+- Registrasi akun, login, access token JWT, rotasi refresh token, logout, dan profil pengguna.
+- Manajemen pengguna dengan role-based access control (RBAC).
+- Manajemen acara dan sesi, termasuk validasi jadwal, kapasitas, dan optimistic locking untuk pembaruan sesi.
+- Registrasi sesi, daftar ulang setelah pembatalan, pemindahan sesi, tiket, check-in, serta ekspor daftar peserta sebagai JSON atau CSV.
+- Ulasan sesi dan statistik rating di MongoDB. Ulasan hanya dapat dibuat peserta yang sudah check-in.
+- Transactional outbox di PostgreSQL dan pemrosesan notifikasi melalui Redis/Asynq.
+- Log aktivitas di MongoDB, health check, dan dokumentasi Swagger yang dapat diaktifkan lewat konfigurasi.
 
-## Informasi Akademik
+Mailer yang digunakan worker saat ini adalah `LogMailer`: pengiriman disimulasikan dan dicatat ke log aplikasi, bukan dikirim melalui SMTP.
 
-| Kode Kelas | Nama Mata Kuliah | Semester |
-| :--- | :--- | :--- |
-| **TI-C4** | Pemrograman Backend Lanjut (Praktikum) | Semester 5 |
+## Teknologi dan penyimpanan
 
-### Dosen Pengampu
-**Christiant Dimas Renggana, S.Kom**
+- **Bahasa dan HTTP:** Go 1.26.5, Fiber v2.
+- **Relasional:** PostgreSQL 16, driver `pgx/v5`.
+- **Dokumen:** MongoDB 7, driver `mongo-driver/v2`; digunakan untuk feedback dan log aktivitas.
+- **Antrean:** Redis 7 dan Asynq; worker memproses event dari transactional outbox.
+- **Autentikasi:** JWT, bcrypt, validasi password terhadap `files/common_password.txt`, dan rate limit pada login.
+- **Container lokal:** Docker Compose.
 
-### Anggota Tim
-| Nama | NIM | Peran Utama |
-| :--- | :--- | :--- |
-| **LUTHFI ALAN PERDANA** | 434241052 | Git Master & Core Developer |
-| **MUHAMMAD RAKA RAZZANI** | 434241056 | Developer |
-| **SYIFA AULIA ALIMATUZZAHRA** | 434241050 | Developer |
+Pembagian data mengikuti implementasi: akun, sesi, tiket, outbox, dan catatan notifikasi berada di PostgreSQL; feedback dan activity log berada di MongoDB. Redis menyimpan antrean Asynq.
 
----
-
-## Teknologi Utama
-
-- **Bahasa & Framework:** Go 1.23+, Fiber v2
-- **Database Relasional:** PostgreSQL (`pgx/v5` connection pool)
-- **Database Dokumen (Rencana):** MongoDB (`mongo-driver/v2`) untuk feedback dan rating
-- **Antrean & Cache (Rencana):** Redis + Asynq untuk pengiriman e-tiket dan Transactional Outbox
-- **Keamanan & Autentikasi:** JWT (`golang-jwt/jwt/v5`), Bcrypt password hashing, Common Password Dictionary Checker, Rate Limiter
-
----
-
-## Panduan Development Lokal
-
-Ikuti langkah-langkah di bawah ini untuk menjalankan backend di mesin lokal.
-
-### 1. Prasyarat Sistem
-Pastikan telah menginstal:
-- [Go](https://go.dev/dl/) versi 1.23 atau lebih baru
-- [PostgreSQL](https://www.postgresql.org/download/) (v14 atau lebih baru)
-- Git
-
-### 2. Kloning Repositori & Masuk ke Direktori
-```bash
-git clone https://github.com/Alan-00280/EventSeat-PBL-UAS.git
-cd EventSeat-PBL-UAS
-```
-
-### 3. Konfigurasi Environment (`.env`)
-Salin file `.env.example` menjadi `.env`:
-```bash
-cp .env.example .env
-```
-Sesuaikan konfigurasi kredensial PostgreSQL dan JWT pada file `.env`:
-```env
-APP_NAME="app-backend-event-seat"
-APP_PORT=3000
-APP_ENV=DEVELOPMENT
-
-# Konfigurasi Database PostgreSQL
-DB_HOST=localhost
-DB_PORT=5432
-DB_USER=postgres
-DB_PASSWORD=password_postgres_anda
-DB_NAME=eventseat_db
-DB_SSLMODE=disable
-DB_MAX_CONNS=10
-
-LOG_LEVEL=info
-
-# Konfigurasi JWT
-JWT_SECRET=rahasia-jwt-anda-yang-aman-dan-panjang
-JWT_ISSUER=backend-event-seat
-JWT_ACCESS_TTL_MINUTES=15
-JWT_REFRESH_TTL_DAYS=7
-
-ALLOWED_ORIGINS=http://localhost:5173
-```
-
-> [!NOTE]
-> Pastikan database dengan nama yang ditentukan pada `DB_NAME` (contoh: `eventseat_db`) sudah dibuat di PostgreSQL Anda sebelum menjalankan migrasi.
-
-### 4. Eksekusi Migrasi & Seeding Database
-Jalankan file migrasi SQL yang berada di direktori `migrations/` secara berurutan pada database Anda:
-
-1. **`migrations/001_users.sql`** (Tabel pengguna dan indeks case-insensitive)
-2. **`migrations/002_auth.sql`** (Tabel refresh token dan indeks)
-3. **`migrations/003_user_dummy_seed.sql`** (Data pengguna awal untuk testing)
-
-**Contoh eksekusi menggunakan `psql`:**
-```bash
-psql -U postgres -d eventseat_db -f migrations/001_users.sql
-psql -U postgres -d eventseat_db -f migrations/002_auth.sql
-psql -U postgres -d eventseat_db -f migrations/003_user_dummy_seed.sql
-```
-*(Atau Anda bisa mengeksekusi script SQL di atas menggunakan GUI seperti DBeaver, pgAdmin, atau Navicat).*
-
-### 5. Memastikan File Kamus Kata Sandi
-Aplikasi membutuhkan file kamus kata sandi lemah `files/common_password.txt` untuk validasi `strongpassword`. Pastikan file tersebut ada pada direktori:
-```text
-files/common_password.txt
-```
-
-### 6. Menjalankan Aplikasi
-Unduh dependensi Go dan jalankan server:
-```bash
-go mod tidy
-go run main.go
-```
-Jika berhasil, server akan aktif pada port yang ditentukan (default: `http://localhost:3000`).
-
----
-
-## Akun Uji Coba (Dummy Seed)
-
-Untuk mempermudah pengujian lokal, migrasi `003_user_dummy_seed.sql` menyediakan beberapa akun dengan kata sandi bawaan: **`Password123!`**
-
-| Username | Email | Role | Status | Catatan |
-| :--- | :--- | :--- | :--- | :--- |
-| `staff_event` | `staff@eventseat.com` | `staff` | Aktif | Petugas Operasional Event |
-| `staff_ticketing` | `ticketing@eventseat.com` | `staff` | Aktif | Petugas Tiket & Check-in |
-| `budi_santoso` | `budi@example.com` | `user` | Aktif | Peserta Acara |
-| `siti_aminah` | `siti@example.com` | `user` | Aktif | Peserta Acara |
-| `user_inactive` | `inactive@example.com` | `user` | **Nonaktif** | Untuk pengujian login akun nonaktif |
-
----
-
-## Endpoint API yang Siap Dicoba
-
-Berikut adalah daftar endpoint yang telah diimplementasikan dan dapat diuji melalui Postman, Bruno, Hoppscotch, atau cURL.
-
-Base URL: `http://localhost:3000/api/v1`
-
-### 1. Health Check
-Memeriksa status operasional web server dan konektivitas pool PostgreSQL.
-- **Method:** `GET`
-- **URL:** `/api/v1/health`
-- **Contoh Request:**
-  ```bash
-  curl -X GET http://localhost:3000/api/v1/health
-  ```
-- **Response (200 OK):**
-  ```json
-  {
-    "success": true,
-    "message": "server and database is OK!"
-  }
-  ```
-
----
-
-### 2. Registrasi Pengguna Baru
-Mendaftarkan akun baru dengan role default `user`.
-- **Method:** `POST`
-- **URL:** `/api/v1/auth/register`
-- **Headers:** `Content-Type: application/json`
-- **Body JSON:**
-  ```json
-  {
-    "username": "ahmad_fauzi",
-    "email": "ahmad@example.com",
-    "password": "Password123!"
-  }
-  ```
-  *(Catatan: Password harus minimal 8 karakter, mengandung huruf & angka, serta bukan kata sandi umum).*
-- **Response (201 Created):**
-  ```json
-  {
-    "success": true,
-    "message": "user berhasil didaftarkan",
-    "data": {
-      "id": 6,
-      "username": "ahmad_fauzi",
-      "email": "ahmad@example.com",
-      "role": "user",
-      "is_active": true,
-      "created_at": "2026-11-18T10:00:00Z"
-    }
-  }
-  ```
-
----
-
-### 3. Login Pengguna
-Melakukan autentikasi dan menerbitkan pasangan token (`access_token` dan `refresh_token`). Terdapat rate limiter bawaan untuk keamanan brute-force.
-- **Method:** `POST`
-- **URL:** `/api/v1/auth/login`
-- **Headers:** `Content-Type: application/json`
-- **Body JSON:**
-  ```json
-  {
-    "username": "budi_santoso",
-    "password": "Password123!"
-  }
-  ```
-- **Response (200 OK):**
-  ```json
-  {
-    "success": true,
-    "message": "login berhasil",
-    "data": {
-      "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6...",
-      "refresh_token": "a1b2c3d4e5f6...",
-      "token_type": "Bearer",
-      "expired_in": 604800
-    }
-  }
-  ```
-
----
-
-### 4. Refresh Token (Rotasi Token)
-Memperbarui access token yang telah kadaluarsa dengan menukarkan refresh token aktif. Refresh token lama akan di-*revoke* secara otomatis.
-- **Method:** `POST`
-- **URL:** `/api/v1/auth/refresh`
-- **Headers:** `Content-Type: application/json`
-- **Body JSON:**
-  ```json
-  {
-    "refresh_token": "ISI_REFRESH_TOKEN_DARI_LOGIN"
-  }
-  ```
-- **Response (200 OK):**
-  ```json
-  {
-    "success": true,
-    "message": "berhasil membuat token baru",
-    "data": {
-      "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6...",
-      "refresh_token": "token_baru_hasil_rotasi...",
-      "token_type": "Bearer",
-      "expired_in": 604800
-    }
-  }
-  ```
-
----
-
-### 5. Logout Pengguna
-Mencabut status aktif refresh token sehingga tidak dapat digunakan kembali.
-- **Method:** `POST`
-- **URL:** `/api/v1/auth/logout`
-- **Headers:** `Content-Type: application/json`
-- **Body JSON:**
-  ```json
-  {
-    "refresh_token": "ISI_REFRESH_TOKEN_DARI_LOGIN"
-  }
-  ```
-- **Response (200 OK):**
-  ```json
-  {
-    "success": true,
-    "message": "berhasil logout"
-  }
-  ```
-
----
-
-### 6. Profil Pengguna Saat Ini (`Me`)
-Mengambil data pengguna yang terautentikasi melalui header JWT.
-- **Method:** `GET`
-- **URL:** `/api/v1/auth/me`
-- **Headers:**
-  - `Authorization: Bearer <ACCESS_TOKEN>`
-- **Response (200 OK):**
-  ```json
-  {
-    "success": true,
-    "message": "user berhasil ditemukan",
-    "data": {
-      "user": {
-        "id": 3,
-        "username": "budi_santoso",
-        "email": "budi@example.com",
-        "role": "user",
-        "is_active": true,
-        "created_at": "2026-11-18T09:00:00Z"
-      }
-    }
-  }
-  ```
-
----
-
-## Struktur Direktori Saat Ini
+## Struktur proyek
 
 ```text
-uas-event-seat/
+.
 ├── app/
-│   ├── model/         # Entitas domain, struct DTO request/response, dan definisi error
-│   ├── repository/    # Akses data PostgreSQL (UserRepository, TokenRepository, sentinel error)
-│   └── service/       # Layanan logika bisnis (AuthService)
-├── config/            # Inisialisasi Fiber app, error handler, dan parsing variabel lingkungan (.env)
-├── database/          # Inisialisasi koneksi pgxpool PostgreSQL
-├── files/             # File pendukung (common_password.txt)
-├── helper/            # Utilitas helper (JWT manager, RBAC, hash password, validator, errors)
-├── middleware/        # Middleware Fiber (RequireAuth, RateLimiter, CORS, JSON guard)
-├── migrations/        # Skrip DDL database PostgreSQL & dummy seed
-├── routes/            # Pendaftaran rute API v1
-└── main.go            # Entrypoint utama aplikasi
+│   ├── model/          # Model domain dan payload API
+│   ├── repository/     # Akses PostgreSQL dan MongoDB
+│   └── service/        # Logika bisnis, aturan, relay outbox, dan worker
+├── config/             # Environment, Fiber, logger, dan konfigurasi Asynq
+├── database/           # Koneksi PostgreSQL dan MongoDB
+├── docs/               # Swagger dan bukti pengujian
+├── files/              # Kamus password umum
+├── helper/             # JWT, validasi, response, mailer simulasi, dan utilitas
+├── migrations/         # Migrasi SQL 001–007
+├── postman/            # Koleksi Postman dan panduan penggunaannya
+├── route/              # Pendaftaran endpoint API
+├── tests/integration/  # Integration test PostgreSQL (build tag integration)
+├── tools/loadtest/     # Program uji beban registrasi sesi
+├── main.go             # Entrypoint API/worker
+└── worker.go           # Inisialisasi relay outbox dan worker Asynq
 ```
+
+## Prasyarat
+
+Untuk menjalankan keseluruhan layanan, siapkan:
+
+- Go **1.26.5** atau Docker dengan Docker Compose.
+- PostgreSQL 16, MongoDB 7, dan Redis 7.
+- File `files/common_password.txt` yang tersedia di root proyek relatif terhadap working directory.
+
+API membutuhkan koneksi PostgreSQL dan MongoDB saat startup. Mode worker memakai PostgreSQL dan Redis. Konfigurasi environment tetap memvalidasi nilai MongoDB meski proses dijalankan hanya sebagai worker. Mode `all` menjalankan API dan worker dalam satu proses.
+
+## Menjalankan dengan Docker Compose
+
+1. Salin `.env.example` menjadi `.env`.
+2. Isi `DB_PASSWORD`, nama database, dan `JWT_SECRET` dengan nilai lokal Anda. `JWT_SECRET` harus sedikitnya 32 karakter; nilai contoh di file environment ditujukan untuk diganti.
+3. Dari root proyek jalankan:
+
+   ```bash
+   docker compose up --build
+   ```
+
+Compose menjalankan PostgreSQL, MongoDB, Redis, API, dan worker. PostgreSQL menjalankan file migrasi yang dipasang dari `migrations/` secara berurutan saat data directory pertama kali dibuat. Inisialisasi otomatis tersebut hanya berlaku untuk volume PostgreSQL yang masih kosong.
+
+Dengan konfigurasi Compose bawaan, API tersedia di `http://localhost:8080`; port internal container adalah 3000.
+
+## Menjalankan secara lokal
+
+1. Jalankan PostgreSQL, MongoDB, dan Redis secara terpisah.
+2. Salin `.env.example` menjadi `.env`, lalu isi kredensial dan nilai wajib. Untuk menjalankan API lokal pada port 3000, gunakan `APP_PORT=3000`.
+3. Buat database yang namanya sama dengan `DB_NAME`.
+4. Terapkan migrasi SQL tepat satu kali dan dalam urutan berikut:
+
+   ```text
+   migrations/001_users.sql
+   migrations/002_auth.sql
+   migrations/003_user_dummy_seed.sql
+   migrations/004_events_and_sessions.sql
+   migrations/005_registrations_and_outbox.sql
+   migrations/006_registration_user_idx.sql
+   migrations/007_outbox_and_notification_indexes.sql
+   ```
+
+   Contoh menggunakan `psql`:
+
+   ```bash
+   psql -U postgres -d eventseat_db -f migrations/001_users.sql
+   psql -U postgres -d eventseat_db -f migrations/002_auth.sql
+   psql -U postgres -d eventseat_db -f migrations/003_user_dummy_seed.sql
+   psql -U postgres -d eventseat_db -f migrations/004_events_and_sessions.sql
+   psql -U postgres -d eventseat_db -f migrations/005_registrations_and_outbox.sql
+   psql -U postgres -d eventseat_db -f migrations/006_registration_user_idx.sql
+   psql -U postgres -d eventseat_db -f migrations/007_outbox_and_notification_indexes.sql
+   ```
+
+5. Dari root proyek jalankan salah satu mode berikut:
+
+   ```bash
+   go run . -role=api
+   go run . -role=worker
+   go run . -role=all
+   ```
+
+   Tanpa argumen `-role`, program memakai `APP_ROLE`; jika variabel itu juga tidak diisi, mode default-nya adalah `all`. Mode `all` membutuhkan Redis karena menjalankan worker. Mode `api` tetap membutuhkan PostgreSQL dan MongoDB; Redis digunakan oleh fitur pemantauan antrean.
+
+### Environment utama
+
+`.env.example` memuat daftar nilai yang lebih lengkap. Variabel yang harus diisi agar konfigurasi valid:
+
+| Variabel | Keterangan |
+|---|---|
+| `DB_USER` | Pengguna PostgreSQL |
+| `DB_NAME` | Database PostgreSQL yang sudah dibuat |
+| `JWT_SECRET` | Secret JWT, minimum 32 karakter |
+| `MONGO_URI` | URI MongoDB |
+| `MONGO_DB_NAME` | Nama database MongoDB |
+
+Nilai umum lainnya:
+
+| Variabel | Default kode |
+|---|---|
+| `APP_ENV` | `development` |
+| `APP_HOST` | `0.0.0.0` |
+| `APP_PORT` | `8080` (file `.env.example` menetapkan 3000) |
+| `DB_HOST`, `DB_PORT` | `localhost`, `5432` |
+| `DB_MAX_CONNS`, `DB_MIN_CONNS` | `20`, `5` |
+| `JWT_ACCESS_TTL_MINUTES`, `JWT_REFRESH_TTL_DAYS` | `15m`, `7` hari |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB` | `localhost`, `6379`, `0` |
+| `WORKER_CONCURRENCY` | `5`; harus lebih kecil dari `DB_MAX_CONNS` |
+| `RELAY_INTERVAL_MS`, `RELAY_BATCH` | `1000`, `100` |
+| `SWAGGER_ENABLED` | Aktif secara default kecuali pada environment `production` |
+
+`REDIS_ADDR` dapat dipakai sebagai pengganti gabungan `REDIS_HOST` dan `REDIS_PORT`. `APP_ROLE` memilih mode proses (`api`, `worker`, atau `all`). Nilai kosong atau placeholder dalam `.env.example` harus disesuaikan dengan lingkungan lokal.
+
+## Akun seed
+
+Migrasi `003_user_dummy_seed.sql` membuat akun berikut. Kata sandi semua akun seed adalah `Password123!`.
+
+| Username | Email | Role | Status |
+|---|---|---|---|
+| `staff_event` | `staff@eventseat.com` | `staff` | Aktif |
+| `staff_ticketing` | `ticketing@eventseat.com` | `staff` | Aktif |
+| `budi_santoso` | `budi@example.com` | `user` | Aktif |
+| `siti_aminah` | `siti@example.com` | `user` | Aktif |
+| `user_inactive` | `inactive@example.com` | `user` | Nonaktif |
+
+Migrasi seed tidak membuat akun admin. Jika diperlukan untuk koleksi Postman, `postman/bootstrap-admin.sql` menyiapkan akun admin uji berdasarkan akun seed.
+
+## API
+
+Base path API adalah `/api/v1`. Tabel ini mengikuti route yang terdaftar di `route/route.go`. Kecuali health check dan endpoint yang ditandai publik, endpoint memerlukan header `Authorization: Bearer <access_token>`.
+
+| Method | Endpoint | Akses |
+|---|---|---|
+| GET | `/health` | Publik; memeriksa PostgreSQL dan MongoDB |
+| POST | `/auth/register` | Publik |
+| POST | `/auth/login` | Publik; maksimum 5 percobaan per IP per menit |
+| POST | `/auth/refresh` | Publik; menukar refresh token |
+| POST | `/auth/logout` | Publik; mencabut refresh token |
+| GET | `/auth/me` | Login |
+| GET | `/users` | Admin |
+| GET | `/users/:id` | Pemilik akun atau admin |
+| PATCH | `/users/:id` | Pemilik akun atau admin |
+| DELETE | `/users/:id` | Admin; menghapus akun sendiri ditolak |
+| PATCH | `/users/:id/role` | Admin; perubahan role akun sendiri ditolak |
+| GET | `/events` | Publik |
+| GET | `/events/:id` | Publik |
+| POST | `/events` | Staff atau admin |
+| PUT | `/events/:id` | Staff atau admin |
+| PATCH | `/events/:id` | Staff atau admin |
+| DELETE | `/events/:id` | Admin |
+| POST | `/events/:id/sessions` | Staff atau admin |
+| PATCH | `/sessions/:id` | Staff atau admin |
+| DELETE | `/sessions/:id` | Admin |
+| POST | `/sessions/:id/register` | Login |
+| GET | `/sessions/:id/participants` | Staff atau admin; mendukung JSON dan CSV |
+| GET | `/registrations/mine` | Login; riwayat akun sendiri |
+| GET | `/registrations/:id` | Pemilik pendaftaran |
+| POST | `/registrations/:id/move` | Pemilik pendaftaran |
+| DELETE | `/registrations/:id` | Pemilik pendaftaran |
+| POST | `/checkin` | Staff atau admin |
+| GET | `/sessions/:id/feedback` | Publik; mendukung cursor pagination |
+| POST | `/sessions/:id/feedback` | Login dan sudah check-in pada sesi |
+| GET | `/feedback/stats` | Publik; dapat difilter dengan `event_id` |
+| PATCH | `/feedback/:id` | Pemilik ulasan |
+| DELETE | `/feedback/:id` | Pemilik ulasan atau admin |
+| POST | `/feedback/:id/replies` | Staff atau admin |
+| POST | `/feedback/:id/helpful` | Login |
+| GET | `/notifications/mine` | Login; riwayat notifikasi sendiri |
+| GET | `/admin/queue` | Admin |
+
+Peran yang dikenali: `admin`, `staff`, dan `user`. Aturan akses baris data (misalnya kepemilikan ulasan atau tiket) juga diperiksa oleh service.
+
+Format respons sukses umum menggunakan `success`, `message`, dan `data`; endpoint daftar dapat menambahkan `meta`. Respons error memuat kode, pesan, dan `request_id`. Endpoint peserta memilih format lewat header `Accept: application/json` atau `Accept: text/csv`; format lain menghasilkan `406`.
+
+### Swagger dan Postman
+
+- Swagger UI: `/swagger/index.html`, jika `SWAGGER_ENABLED=true`. File spesifikasi berada di `docs/swagger.yaml` dan `docs/swagger.json`.
+- Koleksi Postman dan panduan contributor: [postman/README.md](postman/README.md).
+- Koleksi: `postman/EventSeat-Contributor1.postman_collection.json`.
+
+## Pengujian
+
+Unit test berada di paket aplikasi dan dapat dijalankan dengan:
+
+```bash
+go test ./...
+```
+
+Integration test PostgreSQL menggunakan build tag `integration` dan `TEST_DATABASE_URL`. Nama database wajib berakhiran `_test`; test akan menerapkan migrasi SQL ke database tersebut.
+
+1. Salin `.env.test.example` menjadi `.env.test`.
+2. Pastikan PostgreSQL dapat diakses dan database uji dengan suffix `_test` tersedia.
+3. Jalankan:
+
+```bash
+go test -tags=integration ./tests/integration
+```
+
+Test integrasi tidak dijalankan bila `TEST_DATABASE_URL` tidak disetel.
+
+## Informasi akademik
+
+| Kode kelas | Mata kuliah | Semester |
+|---|---|---|
+| TI-C4 | Pemrograman Backend Lanjut (Praktikum) | 5 |
+
+**Dosen pengampu:** Christiant Dimas Renggana, S.Kom
+
+| Nama | NIM | Peran |
+|---|---|---|
+| LUTHFI ALAN PERDANA | 434241052 | Git Master & Core Developer |
+| MUHAMMAD RAKA RAZZANI | 434241056 | Developer |
+| SYIFA AULIA ALIMATUZZAHRA | 434241050 | Developer |
