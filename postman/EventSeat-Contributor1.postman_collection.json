@@ -1,0 +1,3056 @@
+{
+  "info": {
+    "name": "EventSeat — Contributor 1 (Raka) · Paket C & E",
+    "description": "# EventSeat — Contributor 1 (Raka) · Paket C & E\n\nKoleksi ini **siap dipakai setelah satu kali import**. Semua variabel disimpan di level **collection**, jadi tidak perlu import environment terpisah.\n\n## Urutan menjalankan\nJalankan folder secara berurutan:\n\n1. `00 · Persiapan, Login & Profil`\n2. `01 · Bootstrap Paket D`\n3. `02 · T-08 RBAC & Ownership`\n4. `03 · T-09 PATCH, Role & Delete`\n5. `04 · T-15 Registrasi & Riwayat`\n6. `05 · T-16 Soft Cancel & Daftar Ulang`\n7. `06 · T-17 Pindah Sesi`\n8. `07 · T-18 Check-in`\n9. `08 · T-19 Ekspor Peserta`\n10. `09 · T-20 Load Test (Terminal)`\n\nCara tercepat: buka **Collection Runner** → pilih koleksi ini → **Run**. Semua token dan ID akan terisi otomatis.\n\n## Prasyarat\n- PostgreSQL, MongoDB, dan Redis berjalan.\n- Migrasi `001`–`007` sudah diterapkan ke database `eventseat_db`.\n- Akun `admin_uji` sudah ada. Jika belum, jalankan `postman/bootstrap-admin.sql` (atau SQL di README).\n- Server berjalan dari root proyek: `go run . -role=all`.\n- `baseUrl` default: `http://localhost:3000/api/v1`.\n\n## Catatan penting\n- Endpoint login dibatasi **5 percobaan/menit**. Jika menjalankan ulang seluruh koleksi, tunggu ±60 detik agar tidak kena 429.\n- T-20 dijalankan dari terminal, bukan dari Postman. Buka request `T-20 (1)` lalu lihat tab **Visualize** untuk perintah yang sudah terisi ID sesi.\n- Jika server dijalankan dengan `-role=api`, worker Redis tidak ikut jalan. Untuk T-20 (load test) gunakan `-role=all` atau pastikan Redis aktif.\n- Koleksi ini membuat event/sesi baru setiap kali dijalankan. Slot waktu sesi dihitung otomatis dan dibuat unik per run, sehingga aman diulang tanpa bentrok jadwal maupun bentrok dengan registrasi lama.\n",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 · Persiapan, Login & Profil",
+      "description": "Cek server, login 4 akun uji, lalu ambil ID user dari /auth/me. Token dan ID disimpan otomatis ke collection variables.",
+      "item": [
+        {
+          "name": "00.0 Cek Server & Prasyarat Admin",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Memastikan server dan database dapat dijangkau.\n\nJika akun `admin_uji` belum ada, jalankan SQL berikut di PostgreSQL:\n\n```sql\nINSERT INTO users (username, email, password, role, is_active)\nVALUES (\n  'admin_uji',\n  'admin@eventseat.com',\n  (SELECT password FROM users WHERE username = 'staff_event'),\n  'admin',\n  TRUE\n)\nON CONFLICT ((LOWER(username))) DO UPDATE SET role = 'admin';\n```\n\nPassword mengikuti akun `staff_event`: `Password123!`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Server dan database sehat', () => pm.expect(body.success).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.1 Login Admin (admin_uji)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Menyimpan access_token ke `TOKEN_ADMIN`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin_uji\",\n  \"password\": \"Password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Login sukses dan token diterima', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data.access_token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.data.token_type).to.eql('Bearer');",
+                  "  pm.expect(body.data.expired_in).to.be.above(0);",
+                  "});",
+                  "pm.collectionVariables.set('TOKEN_ADMIN', body.data.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.2 Profil Admin (id_admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Menyimpan `data.user.id` ke `id_admin` dan memverifikasi role admin.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_ADMIN}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Role sesuai: admin', () => pm.expect(body.data.user.role).to.eql('admin'));",
+                  "pm.collectionVariables.set('id_admin', String(body.data.user.id));",
+                  "pm.test('Admin punya permission user:list', () => pm.expect(body.data.permissions).to.include('user:list'));",
+                  "pm.test('Admin punya permission user:delete', () => pm.expect(body.data.permissions).to.include('user:delete'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.3 Login Staff (staff_event)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Menyimpan access_token ke `TOKEN_STAFF`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"staff_event\",\n  \"password\": \"Password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Login sukses dan token diterima', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data.access_token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.data.token_type).to.eql('Bearer');",
+                  "  pm.expect(body.data.expired_in).to.be.above(0);",
+                  "});",
+                  "pm.collectionVariables.set('TOKEN_STAFF', body.data.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.4 Profil Staff (id_staff)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Menyimpan `id_staff` dan memverifikasi role staff.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Role sesuai: staff', () => pm.expect(body.data.user.role).to.eql('staff'));",
+                  "pm.collectionVariables.set('id_staff', String(body.data.user.id));",
+                  "pm.test('Staff punya permission check-in', () => pm.expect(body.data.permissions).to.include('registration:checkin'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.5 Login Budi (budi_santoso)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Menyimpan access_token ke `TOKEN_USER`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"budi_santoso\",\n  \"password\": \"Password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Login sukses dan token diterima', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data.access_token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.data.token_type).to.eql('Bearer');",
+                  "  pm.expect(body.data.expired_in).to.be.above(0);",
+                  "});",
+                  "pm.collectionVariables.set('TOKEN_USER', body.data.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.6 Profil Budi (id_budi)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Menyimpan `id_budi` dan memverifikasi role user.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Role sesuai: user', () => pm.expect(body.data.user.role).to.eql('user'));",
+                  "pm.collectionVariables.set('id_budi', String(body.data.user.id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.7 Login Siti (siti_aminah)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Menyimpan access_token ke `TOKEN_SITI`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"siti_aminah\",\n  \"password\": \"Password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Login sukses dan token diterima', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data.access_token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.data.token_type).to.eql('Bearer');",
+                  "  pm.expect(body.data.expired_in).to.be.above(0);",
+                  "});",
+                  "pm.collectionVariables.set('TOKEN_SITI', body.data.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.8 Profil Siti (id_siti)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Menyimpan `id_siti` dan memverifikasi role user.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_SITI}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Role sesuai: user', () => pm.expect(body.data.user.role).to.eql('user'));",
+                  "pm.collectionVariables.set('id_siti', String(body.data.user.id));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 · Bootstrap Paket D",
+      "description": "Membuat event dan sesi yang dipakai Paket E. Semua request memakai TOKEN_STAFF. ID event/sesi disimpan otomatis.",
+      "item": [
+        {
+          "name": "01.1 Buat Event Draft (draft_ev_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events"
+              ]
+            },
+            "description": "Membuat event draft. ID disimpan ke `draft_ev_id`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Event Draft Uji T-15\",\n  \"description\": \"Event berstatus draft untuk uji penolakan pendaftaran\",\n  \"venue\": \"Ruang Sidang 1\",\n  \"category\": \"seminar\",\n  \"status\": \"draft\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Slot waktu dibuat unik per run agar tidak bentrok dengan registrasi lama",
+                  "// milik user uji (aturan BR: jadwal aktif tidak boleh tumpang tindih).",
+                  "const base = new Date(Date.now() + (400 + Math.floor(Math.random() * 3000)) * 86400000);",
+                  "function slot(dayOffset, hour, durationHours) {",
+                  "  const start = new Date(base.getTime() + dayOffset * 86400000);",
+                  "  start.setUTCHours(hour, 0, 0, 0);",
+                  "  const end = new Date(start.getTime() + durationHours * 3600000);",
+                  "  return { start: start.toISOString(), end: end.toISOString() };",
+                  "}",
+                  "const draft = slot(0, 2, 2);",
+                  "const s1 = slot(1, 2, 2);",
+                  "const s2 = slot(1, 6, 2);",
+                  "const s20 = slot(2, 2, 3);",
+                  "pm.collectionVariables.set('sched_draft_start', draft.start);",
+                  "pm.collectionVariables.set('sched_draft_end', draft.end);",
+                  "pm.collectionVariables.set('sched_s1_start', s1.start);",
+                  "pm.collectionVariables.set('sched_s1_end', s1.end);",
+                  "pm.collectionVariables.set('sched_s2_start', s2.start);",
+                  "pm.collectionVariables.set('sched_s2_end', s2.end);",
+                  "pm.collectionVariables.set('sched_s20_start', s20.start);",
+                  "pm.collectionVariables.set('sched_s20_end', s20.end);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Respons sukses', () => pm.expect(body.success).to.eql(true));",
+                  "pm.collectionVariables.set('draft_ev_id', String(body.data.id));",
+                  "pm.test('Status event = draft', () => pm.expect(body.data.status).to.eql('draft'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.2 Buat Sesi Draft (draft_sess_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{draft_ev_id}}/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{draft_ev_id}}",
+                "sessions"
+              ]
+            },
+            "description": "Membuat sesi pada event draft. ID disimpan ke `draft_sess_id`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sesi Draft\",\n  \"start_time\": \"{{sched_draft_start}}\",\n  \"end_time\": \"{{sched_draft_end}}\",\n  \"total_capacity\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Respons sukses', () => pm.expect(body.success).to.eql(true));",
+                  "pm.collectionVariables.set('draft_sess_id', String(body.data.id));",
+                  "pm.test('Kapasitas awal 10', () => pm.expect(body.data.available_capacity).to.eql(10));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.3 Buat Event Open (open_ev_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events"
+              ]
+            },
+            "description": "Membuat event open. ID disimpan ke `open_ev_id`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Seminar Backend EventSeat 2026\",\n  \"description\": \"Pengujian Paket E Raka\",\n  \"venue\": \"Aula Garuda Mukti\",\n  \"category\": \"seminar\",\n  \"status\": \"open\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Respons sukses', () => pm.expect(body.success).to.eql(true));",
+                  "pm.collectionVariables.set('open_ev_id', String(body.data.id));",
+                  "pm.test('Status event = open', () => pm.expect(body.data.status).to.eql('open'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.4 Buat Sesi 1 Pagi (sess1_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{open_ev_id}}/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{open_ev_id}}",
+                "sessions"
+              ]
+            },
+            "description": "Sesi pertama untuk registrasi, cancel, dan re-register.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sesi 1 Pagi\",\n  \"start_time\": \"{{sched_s1_start}}\",\n  \"end_time\": \"{{sched_s1_end}}\",\n  \"total_capacity\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Respons sukses', () => pm.expect(body.success).to.eql(true));",
+                  "pm.collectionVariables.set('sess1_id', String(body.data.id));",
+                  "pm.collectionVariables.set('sess1_version', String(body.data.version));",
+                  "pm.test('Kapasitas awal 5', () => pm.expect(body.data.available_capacity).to.eql(5));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.5 Buat Sesi 2 Siang (sess2_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{open_ev_id}}/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{open_ev_id}}",
+                "sessions"
+              ]
+            },
+            "description": "Sesi tujuan untuk uji pindah sesi dan ekspor peserta.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sesi 2 Siang\",\n  \"start_time\": \"{{sched_s2_start}}\",\n  \"end_time\": \"{{sched_s2_end}}\",\n  \"total_capacity\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Respons sukses', () => pm.expect(body.success).to.eql(true));",
+                  "pm.collectionVariables.set('sess2_id', String(body.data.id));",
+                  "pm.collectionVariables.set('sess2_version', String(body.data.version));",
+                  "pm.test('Kapasitas awal 5', () => pm.expect(body.data.available_capacity).to.eql(5));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.6 Buat Event Load Test (lt_ev_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events"
+              ]
+            },
+            "description": "Event khusus T-20. ID disimpan ke `lt_ev_id`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Konferensi Load Test EventSeat\",\n  \"description\": \"Event khusus uji konkurensi 100 vs 20\",\n  \"venue\": \"Auditorium Utama\",\n  \"category\": \"kompetisi\",\n  \"status\": \"open\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Respons sukses', () => pm.expect(body.success).to.eql(true));",
+                  "pm.collectionVariables.set('lt_ev_id', String(body.data.id));",
+                  "pm.test('Status event = open', () => pm.expect(body.data.status).to.eql('open'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.7 Buat Sesi 20 Kursi (sess20_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{lt_ev_id}}/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{lt_ev_id}}",
+                "sessions"
+              ]
+            },
+            "description": "Sesi kapasitas 20 untuk T-20. ID disimpan ke `sess20_id`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sesi Konkurensi 20 Kursi\",\n  \"start_time\": \"{{sched_s20_start}}\",\n  \"end_time\": \"{{sched_s20_end}}\",\n  \"total_capacity\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Respons sukses', () => pm.expect(body.success).to.eql(true));",
+                  "pm.collectionVariables.set('sess20_id', String(body.data.id));",
+                  "pm.test('Kapasitas awal 20', () => pm.expect(body.data.available_capacity).to.eql(20));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · T-08 RBAC & Ownership",
+      "description": "Matriks RBAC dan ownership endpoint /users. Expected: admin 200, staff/user 403, pemilik 200, bukan pemilik 403.",
+      "item": [
+        {
+          "name": "T-08 (1a) Admin GET /users → 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "description": "Admin memiliki `user:list`. Respons harus 200 dan memuat meta pagination.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_ADMIN}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Data user berupa array', () => { pm.expect(body.success).to.eql(true); pm.expect(body.data).to.be.an('array').that.is.not.empty; });",
+                  "pm.test('Meta pagination tersedia', () => { pm.expect(body.meta).to.be.an('object'); pm.expect(body.meta.total).to.be.at.least(5); pm.expect(body.meta.page).to.eql(1); pm.expect(body.meta.limit).to.be.above(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-08 (1b) Staff GET /users → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "description": "Staff tidak punya `user:list`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error FORBIDDEN', () => pm.expect(body.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-08 (1c) User GET /users → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "description": "User biasa tidak punya `user:list`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error FORBIDDEN', () => pm.expect(body.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-08 (2) Budi GET profil sendiri → 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{id_budi}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{id_budi}}"
+              ]
+            },
+            "description": "Ownership check mengizinkan user membaca profilnya sendiri.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Profil milik Budi', () => { pm.expect(body.data.id).to.eql(Number(pm.collectionVariables.get('id_budi'))); pm.expect(body.data.username).to.eql('budi_santoso'); pm.expect(body.data.role).to.eql('user'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-08 (3a) Budi GET profil Siti → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{id_siti}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{id_siti}}"
+              ]
+            },
+            "description": "Budi bukan pemilik resource dan tidak punya `user:read:any`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error FORBIDDEN', () => pm.expect(body.code).to.eql('FORBIDDEN'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('hak akses'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-08 (3b) Staff GET profil Siti → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{id_siti}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{id_siti}}"
+              ]
+            },
+            "description": "Staff bukan pemilik resource dan tidak punya `user:read:any`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error FORBIDDEN', () => pm.expect(body.code).to.eql('FORBIDDEN'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('hak akses'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · T-09 PATCH, Role & Delete",
+      "description": "Uji PATCH pointer, EMPTY_PATCH, validasi, proteksi self-role/self-delete, dan alur register dummy → ubah role → hapus.",
+      "item": [
+        {
+          "name": "T-09 (1a) Budi PATCH {} → 400 EMPTY_PATCH",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{id_budi}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{id_budi}}"
+              ]
+            },
+            "description": "Body `{}` harus ditolak sebagai EMPTY_PATCH.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error EMPTY_PATCH', () => pm.expect(body.code).to.eql('EMPTY_PATCH'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('minimal satu field'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-09 (1b) Budi PATCH username kosong → 422",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{id_budi}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{id_budi}}"
+              ]
+            },
+            "description": "Field username kosong harus menghasilkan VALIDATION_ERROR dengan field `username`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 Unprocessable Entity', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('Kode VALIDATION_ERROR', () => pm.expect(body.code).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('Field username disebut', () => pm.expect(body.fields.some(f => f.field === 'username')).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-09 (1c) Budi PATCH email valid → 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{id_budi}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{id_budi}}"
+              ]
+            },
+            "description": "PATCH satu field harus berhasil dan hanya mengubah field tersebut.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"budi.baru@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Email diperbarui', () => { pm.expect(body.success).to.eql(true); pm.expect(body.data.email).to.eql('budi.baru@example.com'); pm.expect(body.data.username).to.eql('budi_santoso'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-09 (2) Admin ubah role sendiri → 422",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{id_admin}}/role",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{id_admin}}",
+                "role"
+              ]
+            },
+            "description": "BR-06: admin tidak boleh menurunkan role akunnya sendiri.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_ADMIN}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"user\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error SELF_ROLE_CHANGE_FORBIDDEN', () => pm.expect(body.code).to.eql('SELF_ROLE_CHANGE_FORBIDDEN'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('role akun sendiri'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-09 (3) Admin hapus akun sendiri → 403",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{id_admin}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{id_admin}}"
+              ]
+            },
+            "description": "BR-06: admin tidak boleh menghapus akunnya sendiri.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_ADMIN}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error FORBIDDEN', () => pm.expect(body.code).to.eql('FORBIDDEN'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('tidak diperbolehkan menghapus akun sendiri'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-09 (4a) Register dummy → 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Membuat user dummy unik per run. Username memakai dynamic variable Postman agar aman diulang. ID disimpan ke `id_dummy`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"dummy_uji_{{$timestamp}}_{{$randomInt}}\",\n  \"email\": \"dummy_uji_{{$timestamp}}_{{$randomInt}}@example.com\",\n  \"password\": \"Password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Dummy user dibuat', () => { pm.expect(body.data.id).to.be.a('number'); pm.expect(body.data.username).to.include('dummy_uji_'); pm.expect(body.data.role).to.eql('user'); });",
+                  "pm.collectionVariables.set('id_dummy', String(body.data.id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-09 (4b) Admin ubah role dummy → 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{id_dummy}}/role",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{id_dummy}}",
+                "role"
+              ]
+            },
+            "description": "Admin mengubah role user dummy menjadi staff.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_ADMIN}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"staff\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Role dummy menjadi staff', () => pm.expect(body.data.role).to.eql('staff'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-09 (4c) Admin hapus dummy → 204",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{id_dummy}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{id_dummy}}"
+              ]
+            },
+            "description": "Dummy user tidak punya referensi event/pendaftaran, sehingga boleh dihapus fisik.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_ADMIN}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));",
+                  "pm.test('Body kosong', () => pm.expect(pm.response.text()).to.eql(''));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 · T-15 Registrasi & Riwayat",
+      "description": "Pendaftaran sesi atomik, pengurangan kuota, duplikasi, riwayat, ownership tiket, dan penolakan event draft.",
+      "item": [
+        {
+          "name": "T-15 (1) Budi daftar Sesi 1 → 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sess1_id}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{sess1_id}}",
+                "register"
+              ]
+            },
+            "description": "Mendaftarkan Budi ke Sesi 1. ID registrasi disimpan ke `reg_id`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Tiket aktif dan kode terbentuk', () => { pm.expect(body.data.status).to.eql('active'); pm.expect(body.data.ticket_code).to.match(/^TCK-/); pm.expect(body.data.session_id).to.eql(Number(pm.collectionVariables.get('sess1_id'))); });",
+                  "pm.test('Header Location mengarah ke registrasi', () => pm.expect(pm.response.headers.get('Location')).to.include('/registrations/'));",
+                  "pm.collectionVariables.set('reg_id', String(body.data.id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-15 (1b) Cek kuota Sesi 1 → 4",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{open_ev_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{open_ev_id}}"
+              ]
+            },
+            "description": "available_capacity Sesi 1 harus berkurang dari 5 menjadi 4."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const s_sess1_id = body.data.sessions.find(x => x.id === Number(pm.collectionVariables.get('sess1_id')));",
+                  "pm.test('Kuota Sesi 1 berkurang menjadi 4', () => { pm.expect(s_sess1_id, 'sesi harus ditemukan').to.exist; pm.expect(s_sess1_id.available_capacity).to.eql(4); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-15 (2) Daftar ulang saat aktif → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sess1_id}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{sess1_id}}",
+                "register"
+              ]
+            },
+            "description": "Mendaftar dua kali pada sesi yang sama harus ditolak.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error ALREADY_REGISTERED', () => pm.expect(body.code).to.eql('ALREADY_REGISTERED'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('sudah terdaftar aktif'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-15 (3a) Riwayat /registrations/mine → 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "mine"
+              ]
+            },
+            "description": "Riwayat harus memuat registrasi yang baru dibuat.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Registrasi baru ada di riwayat', () => { const id = Number(pm.collectionVariables.get('reg_id')); pm.expect(body.data.some(r => r.id === id)).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-15 (3b) Budi akses tiket sendiri → 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/{{reg_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "{{reg_id}}"
+              ]
+            },
+            "description": "Pemilik tiket boleh membaca detail tiketnya.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Tiket milik Budi', () => { pm.expect(body.data.id).to.eql(Number(pm.collectionVariables.get('reg_id'))); pm.expect(body.data.user_id).to.eql(Number(pm.collectionVariables.get('id_budi'))); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-15 (3c) Siti akses tiket Budi → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/{{reg_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "{{reg_id}}"
+              ]
+            },
+            "description": "Siti bukan pemilik tiket dan tidak punya `registration:read:any`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_SITI}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error FORBIDDEN', () => pm.expect(body.code).to.eql('FORBIDDEN'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('hak akses'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-15 (3d) Staff akses tiket Budi → 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/{{reg_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "{{reg_id}}"
+              ]
+            },
+            "description": "Staff punya `registration:read:any`, sehingga boleh membaca tiket peserta.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Staff melihat tiket Budi', () => pm.expect(body.data.user_id).to.eql(Number(pm.collectionVariables.get('id_budi'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-15 (4) Daftar event draft → 409 EVENT_NOT_OPEN",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{draft_sess_id}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{draft_sess_id}}",
+                "register"
+              ]
+            },
+            "description": "Pendaftaran hanya boleh untuk event berstatus open.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error EVENT_NOT_OPEN', () => pm.expect(body.code).to.eql('EVENT_NOT_OPEN'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('event yang berstatus open'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 · T-16 Soft Cancel & Daftar Ulang",
+      "description": "Cancellation mengembalikan kuota, lalu partial unique index mengizinkan pendaftaran ulang pada sesi yang sama.",
+      "item": [
+        {
+          "name": "T-16 (1) Budi batalkan tiket → 204",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/{{reg_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "{{reg_id}}"
+              ]
+            },
+            "description": "Soft cancellation: status tiket menjadi cancelled, bukan dihapus fisik.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));",
+                  "pm.test('Body kosong', () => pm.expect(pm.response.text()).to.eql(''));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-16 (2) Kuota Sesi 1 pulih → 5",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{open_ev_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{open_ev_id}}"
+              ]
+            },
+            "description": "Setelah cancel, available_capacity Sesi 1 harus kembali 5."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const s_sess1_id = body.data.sessions.find(x => x.id === Number(pm.collectionVariables.get('sess1_id')));",
+                  "pm.test('Kuota Sesi 1 pulih menjadi 5', () => { pm.expect(s_sess1_id, 'sesi harus ditemukan').to.exist; pm.expect(s_sess1_id.available_capacity).to.eql(5); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-16 (3) Budi daftar ulang → 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sess1_id}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{sess1_id}}",
+                "register"
+              ]
+            },
+            "description": "Partial unique index mengizinkan registrasi baru setelah tiket lama cancelled. ID baru disimpan ke `reg_id_budi` dan kodenya ke `ticket_code_budi`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Registrasi baru berbeda dari yang lama', () => { pm.expect(body.data.id).to.not.eql(Number(pm.collectionVariables.get('reg_id'))); pm.expect(body.data.status).to.eql('active'); });",
+                  "pm.collectionVariables.set('reg_id_budi', String(body.data.id));",
+                  "pm.collectionVariables.set('ticket_code_budi', body.data.ticket_code);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 · T-17 Pindah Sesi",
+      "description": "Uji ownership pada /registrations/:id/move, lalu pastikan kuota kedua sesi berubah konsisten.",
+      "item": [
+        {
+          "name": "T-17 (1) Siti pindah tiket Budi → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/{{reg_id_budi}}/move",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "{{reg_id_budi}}",
+                "move"
+              ]
+            },
+            "description": "Siti bukan pemilik tiket, sehingga tidak boleh memindahkan sesi.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_SITI}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_session_id\": {{sess2_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error FORBIDDEN', () => pm.expect(body.code).to.eql('FORBIDDEN'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('hak akses'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-17 (2) Budi pindah ke Sesi 2 → 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/{{reg_id_budi}}/move",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "{{reg_id_budi}}",
+                "move"
+              ]
+            },
+            "description": "Pemilik sah memindahkan tiket dari Sesi 1 ke Sesi 2.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_session_id\": {{sess2_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('session_id berpindah ke Sesi 2', () => { pm.expect(body.data.id).to.eql(Number(pm.collectionVariables.get('reg_id_budi'))); pm.expect(body.data.session_id).to.eql(Number(pm.collectionVariables.get('sess2_id'))); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-17 (3) Kuota Sesi 1=5, Sesi 2=4",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{open_ev_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{open_ev_id}}"
+              ]
+            },
+            "description": "Sesi 1 pulih +1 menjadi 5; Sesi 2 berkurang -1 menjadi 4."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const s_sess1_id = body.data.sessions.find(x => x.id === Number(pm.collectionVariables.get('sess1_id')));",
+                  "pm.test('Kuota Sesi 1 kembali 5', () => { pm.expect(s_sess1_id, 'sesi harus ditemukan').to.exist; pm.expect(s_sess1_id.available_capacity).to.eql(5); });",
+                  "const s_sess2_id = body.data.sessions.find(x => x.id === Number(pm.collectionVariables.get('sess2_id')));",
+                  "pm.test('Kuota Sesi 2 berkurang menjadi 4', () => { pm.expect(s_sess2_id, 'sesi harus ditemukan').to.exist; pm.expect(s_sess2_id.available_capacity).to.eql(4); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 · T-18 Check-in",
+      "description": "User biasa ditolak, staff dapat check-in, dan scan ganda ditolak 409.",
+      "item": [
+        {
+          "name": "T-18 (1) Budi coba check-in → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/checkin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkin"
+              ]
+            },
+            "description": "Endpoint check-in membutuhkan permission `registration:checkin`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_USER}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket_code\": \"{{ticket_code_budi}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error FORBIDDEN', () => pm.expect(body.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-18 (2) Staff check-in pertama → 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/checkin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkin"
+              ]
+            },
+            "description": "Check-in pertama harus berhasil dan mengisi checked_in_at.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket_code\": \"{{ticket_code_budi}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Tiket berstatus checked_in', () => { pm.expect(body.data.status).to.eql('checked_in'); pm.expect(body.data.checked_in_at).to.be.a('string').and.not.empty; });",
+                  "pm.test('Kode tiket sesuai', () => pm.expect(body.data.ticket_code).to.eql(pm.collectionVariables.get('ticket_code_budi')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-18 (3) Staff check-in kedua → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/checkin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkin"
+              ]
+            },
+            "description": "Scan ganda harus ditolak.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket_code\": \"{{ticket_code_budi}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error TICKET_ALREADY_CHECKED_IN', () => pm.expect(body.code).to.eql('TICKET_ALREADY_CHECKED_IN'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('sudah pernah digunakan'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 · T-19 Ekspor Peserta",
+      "description": "Content negotiation pada /sessions/:id/participants: JSON, CSV, dan 406 untuk format tidak didukung.",
+      "item": [
+        {
+          "name": "T-19 (1) Peserta JSON → 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sess2_id}}/participants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{sess2_id}}",
+                "participants"
+              ]
+            },
+            "description": "Accept: application/json. Respons memuat peserta Sesi 2.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Peserta Budi ada dan sudah checked_in', () => { const ticket = pm.collectionVariables.get('ticket_code_budi'); const row = body.data.find(x => x.ticket_code === ticket); pm.expect(row, 'baris peserta Budi').to.exist; pm.expect(row.status).to.eql('checked_in'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-19 (2) Peserta CSV → 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/csv",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sess2_id}}/participants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{sess2_id}}",
+                "participants"
+              ]
+            },
+            "description": "Accept: text/csv. Respons harus berupa attachment CSV dengan header kolom yang benar.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Content-Type text/csv', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'));",
+                  "pm.test('Content-Disposition attachment', () => { const cd = pm.response.headers.get('Content-Disposition'); pm.expect(cd).to.include('attachment'); pm.expect(cd).to.include('.csv'); });",
+                  "pm.test('Header CSV valid', () => pm.expect(pm.response.text()).to.include('RegistrationID,TicketCode,Username,Email,SessionName,Status,CheckedInAt,RegisteredAt'));",
+                  "pm.test('Baris tiket Budi ada', () => pm.expect(pm.response.text()).to.include(pm.collectionVariables.get('ticket_code_budi')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-19 (3) Accept XML → 406",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/xml",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sess2_id}}/participants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{sess2_id}}",
+                "participants"
+              ]
+            },
+            "description": "Format selain JSON/CSV harus menghasilkan 406 NOT_ACCEPTABLE.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{TOKEN_STAFF}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 406', () => pm.response.to.have.status(406));",
+                  "const body = pm.response.json();",
+                  "pm.test('success bernilai false', () => pm.expect(body.success).to.eql(false));",
+                  "pm.test('Kode error NOT_ACCEPTABLE', () => pm.expect(body.code).to.eql('NOT_ACCEPTABLE'));",
+                  "pm.test('Pesan error sesuai', () => pm.expect(body.message).to.include('format Accept tidak didukung'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 · T-20 Load Test (Terminal)",
+      "description": "T-20 tidak bisa dijalankan sebagai request HTTP biasa. Folder ini menyiapkan sesi 20 kursi dan menampilkan perintah terminal yang sudah terisi ID sesi.\n\n## Langkah\n1. Kirim `T-20 (1)`, buka tab **Visualize**, salin perintahnya.\n2. Jalankan dari root proyek:\n   ```powershell\n   go run ./tools/loadtest -base-url=http://localhost:3000/api/v1 -session-id=<SESS20_ID> -requests=100 -expected-created=20\n   ```\n3. Verifikasi kapasitas:\n   ```powershell\n   $env:PGPASSWORD=\"isi_password_postgres_kamu\"\n   psql -U postgres -d eventseat_db -c \"SELECT available_capacity FROM sessions WHERE id=<SESS20_ID>;\"\n   ```\n   Expected: `0`.\n4. Verifikasi tidak ada koneksi menggantung:\n   ```powershell\n   psql -U postgres -d eventseat_db -c \"SELECT pid, state, left(query,50) FROM pg_stat_activity WHERE datname='eventseat_db' AND state<>'idle';\"\n   ```\n   Jika worker masih mengirim email (`MAILER_DELAY_MS=1500`), tunggu ±5–7 detik lalu ulangi.\n5. Set collection variable `loadtest_done` = `true`, lalu kirim `T-20 (2)` untuk assertion kuota 0.",
+      "item": [
+        {
+          "name": "T-20 (1) Cek Sesi & Perintah Load Test",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{lt_ev_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{lt_ev_id}}"
+              ]
+            },
+            "description": "Memastikan sesi load test masih 20 kursi, lalu menampilkan perintah terminal di tab Visualize."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const target = Number(pm.collectionVariables.get('sess20_id'));",
+                  "const s = body.data.sessions.find(x => x.id === target);",
+                  "pm.test('Sesi load test ditemukan', () => pm.expect(s, 'sesi 20 kursi').to.exist);",
+                  "pm.test('Kapasitas awal 20', () => pm.expect(s.available_capacity).to.eql(20));",
+                  "const baseUrl = pm.collectionVariables.get('baseUrl');",
+                  "const cmd = `go run ./tools/loadtest -base-url=${baseUrl} -session-id=${target} -requests=100 -expected-created=20`;",
+                  "pm.collectionVariables.set('loadtest_command', cmd);",
+                  "if (pm.visualizer) { pm.visualizer.set('<h3>Perintah T-20</h3><p>Jalankan dari root proyek:</p><pre>' + cmd + '</pre>'); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "T-20 (2) Cek Kapasitas Setelah Load Test",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{lt_ev_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{lt_ev_id}}"
+              ]
+            },
+            "description": "Set `loadtest_done` = `true` setelah load test selesai untuk mengaktifkan assertion `available_capacity == 0`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const target = Number(pm.collectionVariables.get('sess20_id'));",
+                  "const s = body.data.sessions.find(x => x.id === target);",
+                  "pm.test('Sesi load test ditemukan', () => pm.expect(s, 'sesi 20 kursi').to.exist);",
+                  "console.log('available_capacity setelah load test:', s.available_capacity);",
+                  "pm.test('Kapasitas tidak negatif', () => pm.expect(s.available_capacity).to.be.at.least(0));",
+                  "if (pm.collectionVariables.get('loadtest_done') === 'true') { pm.test('Kuota habis tepat 0', () => pm.expect(s.available_capacity).to.eql(0)); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "TOKEN_ADMIN",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "TOKEN_STAFF",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "TOKEN_USER",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "TOKEN_SITI",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "id_admin",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "id_staff",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "id_budi",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "id_siti",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "id_dummy",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "draft_ev_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "draft_sess_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "open_ev_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sess1_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sess2_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sess1_version",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sess2_version",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "lt_ev_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sess20_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sched_draft_start",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sched_draft_end",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sched_s1_start",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sched_s1_end",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sched_s2_start",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sched_s2_end",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sched_s20_start",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sched_s20_end",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reg_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reg_id_budi",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "ticket_code_budi",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "loadtest_done",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "loadtest_command",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
