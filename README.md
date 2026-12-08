@@ -70,7 +70,7 @@ API membutuhkan koneksi PostgreSQL dan MongoDB saat startup. Mode worker memakai
 
 Compose menjalankan PostgreSQL, MongoDB, Redis, API, dan worker. PostgreSQL menjalankan file migrasi yang dipasang dari `migrations/` secara berurutan saat data directory pertama kali dibuat. Inisialisasi otomatis tersebut hanya berlaku untuk volume PostgreSQL yang masih kosong.
 
-Dengan konfigurasi Compose bawaan, API tersedia di `http://localhost:8080`; port internal container adalah 3000. Compose membaca `APP_ENV` dan `SWAGGER_ENABLED` dari `.env`; bila variabel tidak diisi, default Compose adalah `production` dan `false`. Karena `.env.example` menetapkan `APP_ENV=development`, salinan `.env` akan menjalankan Compose dalam mode development; setel `APP_ENV=production` bila ingin mode produksi. Hanya port API yang dipublikasikan ke host; PostgreSQL, MongoDB, dan Redis hanya dapat diakses antar-container.
+Compose memetakan port API container 3000 ke port host 8080, sehingga API tersedia di `http://localhost:8080`. Compose membaca `APP_ENV` dan `SWAGGER_ENABLED` dari `.env`; bila variabel tidak diisi, default Compose adalah `production` dan `false`. Karena `.env.example` menetapkan `APP_ENV=development`, salinan `.env` akan menjalankan Compose dalam mode development; setel `APP_ENV=production` bila ingin mode produksi. Hanya port API yang dipublikasikan ke host; PostgreSQL, MongoDB, dan Redis hanya dapat diakses antar-container.
 
 ## Menjalankan secara lokal
 
@@ -145,7 +145,7 @@ Nilai umum lainnya:
 | `RELAY_INTERVAL_MS`, `RELAY_BATCH` | `1000`, `100` |
 | `SWAGGER_ENABLED` | Aktif secara default kecuali `APP_ENV=production`; `.env.example` menetapkan `false` |
 
-`JWT_ACCESS_TTL_MINUTES` memakai format durasi Go, misalnya `15m` atau `1h`; nilai tanpa satuan tidak diparse dan akan memakai default. `REDIS_ADDR` dapat dipakai sebagai pengganti gabungan `REDIS_HOST` dan `REDIS_PORT`. `APP_ROLE` memilih mode proses (`api`, `worker`, atau `all`). Nilai kosong atau placeholder dalam `.env.example` harus disesuaikan dengan lingkungan lokal.
+`JWT_ACCESS_TTL_MINUTES` memakai format durasi Go, misalnya `15m` atau `1h`; nilai tanpa satuan tidak diparse dan akan memakai default. `REDIS_ADDR` dapat dipakai sebagai pengganti gabungan `REDIS_HOST` dan `REDIS_PORT`. `APP_ROLE` memilih mode proses (`api`, `worker`, atau `all`). Ganti placeholder `nama_database`, `db_name`, dan `isi_kata_sandi_anda`; `REDIS_PASSWORD` boleh dibiarkan kosong bila Redis tidak memakai password.
 
 ## Akun seed
 
