@@ -243,6 +243,6 @@ Test integrasi tidak dijalankan bila `TEST_DATABASE_URL` tidak disetel.
 
 | Nama | NIM | Peran |
 |---|---|---|
-| LUTHFI ALAN PERDANA | 434241052 | Git Master & Core Developer |
-| MUHAMMAD RAKA RAZZANI | 434241056 | Developer |
-| SYIFA AULIA ALIMATUZZAHRA | 434241050 | Developer |
+| LUTHFI ALAN PERDANA | 434241052 | Git Master |
+| MUHAMMAD RAKA RAZZANI | 434241056 | Contributor 1 |
+| SYIFA AULIA ALIMATUZZAHRA | 434241050 | Contributor 2 |
