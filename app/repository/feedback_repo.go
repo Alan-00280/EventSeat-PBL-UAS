@@ -92,10 +92,6 @@ func (d feedbackDocument) toModel() model.Feedback {
 	}
 }
 
-func nowUTC() time.Time {
-	return time.Now().UTC().Truncate(time.Millisecond)
-}
-
 func parseFeedbackID(id string) (bson.ObjectID, error) {
 	oid, err := bson.ObjectIDFromHex(id)
 	if err != nil {
