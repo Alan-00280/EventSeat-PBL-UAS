@@ -40,7 +40,6 @@ Pembagian data mengikuti implementasi: pengguna, event, sesi, registrasi/tiket, 
 ├── helper/             # JWT, validasi, response, mailer simulasi, dan utilitas
 ├── middleware/         # Autentikasi, otorisasi, CORS, dan logging request
 ├── migrations/         # Migrasi SQL 001–007
-├── postman/            # Koleksi Postman dan panduan penggunaannya
 ├── route/              # Pendaftaran endpoint API
 ├── tests/integration/  # Integration test PostgreSQL (build tag integration)
 ├── tools/loadtest/     # Program uji beban registrasi sesi
@@ -159,7 +158,7 @@ Migrasi `003_user_dummy_seed.sql` membuat akun berikut. Kata sandi semua akun se
 | `siti_aminah` | `siti@example.com` | `user` | Aktif |
 | `user_inactive` | `inactive@example.com` | `user` | Nonaktif |
 
-Migrasi seed tidak membuat akun admin. Jika diperlukan untuk koleksi Postman, `postman/bootstrap-admin.sql` menyiapkan akun admin uji berdasarkan akun seed.
+Migrasi seed tidak membuat akun admin.
 
 ## API
 
@@ -210,11 +209,9 @@ Respons sukses JSON memuat `success`, `message`, dan `data` (bila ada); endpoint
 
 Endpoint peserta memilih `application/json` atau `text/csv` berdasarkan header `Accept`; tanpa header atau dengan `Accept: */*`, format default adalah JSON. Jika tidak ada media type yang didukung pada header `Accept`, responsnya `406 Not Acceptable`.
 
-### Swagger dan Postman
+### Swagger
 
 - Swagger UI: `/swagger/index.html`. Handler aktif bila `SWAGGER_ENABLED=true`; bila variabel tidak diisi, default aktif kecuali `APP_ENV=production`. `.env.example` dan Compose menetapkan `false`. File spesifikasi berada di `docs/swagger.yaml` dan `docs/swagger.json`.
-- Koleksi Postman dan panduan penggunaan: [postman/README.md](postman/README.md).
-- Koleksi: `postman/EventSeat-Contributor1.postman_collection.json`; seluruh variabel disimpan di level collection sehingga cukup satu file untuk diimpor.
 
 ## Pengujian
 
