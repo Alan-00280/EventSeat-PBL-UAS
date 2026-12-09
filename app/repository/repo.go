@@ -1,6 +1,9 @@
 package repository
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // Sentinel error milik lapisan repository, bukan error milik pgx.
 // Lapisan service cukup mengenal error-error ini dan tidak perlu tahu
@@ -8,6 +11,7 @@ import "errors"
 var (
 	ErrNotFound  = errors.New("data tidak ditemukan")
 	ErrDuplicate = errors.New("data sudah ada")
+	ErrInvalidID = errors.New("format id tidak valid")
 
 	// ErrVersionConflict dipakai Optimistic Locking: baris ada, tetapi
 	// kolom version sudah berubah karena pihak lain menyimpan lebih dulu.
@@ -45,8 +49,12 @@ var (
 
 	// ErrMaxSessionsExceeded menandai batas maksimal 3 sesi aktif per event bagi peserta (BR-02).
 	ErrMaxSessionsExceeded = errors.New("maksimal 3 sesi aktif diperbolehkan dalam satu event")
-	ErrNotCheckedIn      = errors.New("hanya peserta yang hadir (checked-in) yang dapat memberikan feedback")
-	ErrReplyLimitReached = errors.New("batas maksimal 50 balasan panitia telah tercapai")
-	ErrSelfVoteForbidden = errors.New("tidak dapat memberikan vote pada feedback sendiri")
-	ErrAlreadyVoted      = errors.New("anda sudah memberikan vote pada feedback ini")
+	ErrNotCheckedIn        = errors.New("hanya peserta yang hadir (checked-in) yang dapat memberikan feedback")
+	ErrReplyLimitReached   = errors.New("batas maksimal 50 balasan panitia telah tercapai")
+	ErrSelfVoteForbidden   = errors.New("tidak dapat memberikan vote pada feedback sendiri")
+	ErrAlreadyVoted        = errors.New("anda sudah memberikan vote pada feedback ini")
 )
+
+func nowUTC() time.Time {
+	return time.Now().UTC().Truncate(time.Millisecond)
+}

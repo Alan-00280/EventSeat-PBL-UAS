@@ -65,7 +65,24 @@ func (s *SessionService) validateStruct(req any, msg string) error {
 	return nil
 }
 
-// CreateSession menangani POST /api/v1/events/:id/sessions dengan validasi BR-01 dan BR-02.
+// CreateSession godoc
+//
+// @Summary      Tambahkan sesi ke event (BR-01 anti-bentrok & BR-02 maks 3 sesi)
+// @Tags         sessions
+// @Accept       json
+// @Produce      json
+// @Param        id    path      int                         true  "ID event"
+// @Param        body  body      model.CreateSessionRequest  true  "Payload sesi baru"
+// @Success      201   {object}  model.WebResponse{data=model.Session}
+// @Header       201   {string}  Location  "URL resource sesi baru"
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_PARAMETER, BAD_REQUEST"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404   {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      409   {object}  model.ErrorResponse  "EVENT_CANCELLED"
+// @Failure      422   {object}  model.ErrorResponse  "SCHEDULE_OVERLAP, MAX_SESSIONS_EXCEEDED, INVALID_DATE_RANGE"
+// @Security     BearerAuth
+// @Router       /events/{id}/sessions [post]
 func (s *SessionService) CreateSession(c *fiber.Ctx) error {
 	eventID, ok := helper.ParamID(c)
 	if !ok {
@@ -134,7 +151,23 @@ func (s *SessionService) CreateSession(c *fiber.Ctx) error {
 	return helper.Created(c, "sesi berhasil ditambahkan", created, location)
 }
 
-// PatchSession menangani PATCH /api/v1/sessions/:id dengan Optimistic Locking (version).
+// PatchSession godoc
+//
+// @Summary      Perbarui jadwal atau kapasitas sesi dengan Optimistic Locking
+// @Tags         sessions
+// @Accept       json
+// @Produce      json
+// @Param        id    path      int                        true  "ID sesi"
+// @Param        body  body      model.PatchSessionRequest  true  "Payload pembaruan sesi beserta version"
+// @Success      200   {object}  model.WebResponse{data=model.Session}
+// @Failure      400   {object}  model.ErrorResponse  "INVALID_PARAMETER, EMPTY_PATCH"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404   {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      409   {object}  model.ErrorResponse  "VERSION_CONFLICT"
+// @Failure      422   {object}  model.ErrorResponse  "SCHEDULE_OVERLAP, CAPACITY_BELOW_REGISTERED, INVALID_CAPACITY"
+// @Security     BearerAuth
+// @Router       /sessions/{id} [patch]
 func (s *SessionService) PatchSession(c *fiber.Ctx) error {
 	sessionID, ok := helper.ParamID(c)
 	if !ok {
@@ -195,7 +228,20 @@ func (s *SessionService) PatchSession(c *fiber.Ctx) error {
 	return helper.Success(c, "sesi berhasil diperbarui", updated)
 }
 
-// DeleteSession menangani DELETE /api/v1/sessions/:id dan menolak 409 jika sesi memiliki pendaftar.
+// DeleteSession godoc
+//
+// @Summary      Hapus sesi (ditolak 409 jika sudah ada pendaftaran)
+// @Tags         sessions
+// @Produce      json
+// @Param        id   path  int  true  "ID sesi"
+// @Success      204  "No Content"
+// @Failure      400  {object}  model.ErrorResponse  "INVALID_PARAMETER"
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403  {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      404  {object}  model.ErrorResponse  "NOT_FOUND"
+// @Failure      409  {object}  model.ErrorResponse  "SESSION_HAS_REGISTRATIONS"
+// @Security     BearerAuth
+// @Router       /sessions/{id} [delete]
 func (s *SessionService) DeleteSession(c *fiber.Ctx) error {
 	sessionID, ok := helper.ParamID(c)
 	if !ok {

@@ -15,12 +15,12 @@ import (
 type FeedbackRepository interface {
 	EnsureIndexes(ctx context.Context) error
 	Create(ctx context.Context, fb model.Feedback) (model.Feedback, error)
-	FindByID(ctx context.Context, id bson.ObjectID) (model.Feedback, error)
-	ListBySessionCursor(ctx context.Context, sessionID int, afterID *bson.ObjectID, limit int) ([]model.Feedback, bool, error)
-	Update(ctx context.Context, id bson.ObjectID, req model.UpdateFeedbackRequest) (model.Feedback, error)
-	Delete(ctx context.Context, id bson.ObjectID) error
-	AddReply(ctx context.Context, id bson.ObjectID, reply model.FeedbackReply) (model.Feedback, error)
-	AddHelpfulVote(ctx context.Context, id bson.ObjectID, voterUserID int) (model.Feedback, error)
+	FindByID(ctx context.Context, id string) (model.Feedback, error)
+	ListBySessionCursor(ctx context.Context, sessionID int, afterID string, limit int) ([]model.Feedback, bool, error)
+	Update(ctx context.Context, id string, req model.UpdateFeedbackRequest) (model.Feedback, error)
+	Delete(ctx context.Context, id string) error
+	AddReply(ctx context.Context, id string, reply model.FeedbackReply) (model.Feedback, error)
+	AddHelpfulVote(ctx context.Context, id string, voterUserID int) (model.Feedback, error)
 	GetStats(ctx context.Context, eventID *int) (model.FeedbackStatsResponse, error)
 }
 
@@ -92,6 +92,69 @@ func (d feedbackDocument) toModel() model.Feedback {
 	}
 }
 
+func parseFeedbackID(id string) (bson.ObjectID, error) {
+	oid, err := bson.ObjectIDFromHex(id)
+	if err != nil {
+		return bson.NilObjectID, ErrInvalidID
+	}
+	return oid, nil
+}
+
+type feedbackStatsSummaryDoc struct {
+	EventID      int     `bson:"_id"`
+	AvgRating    float64 `bson:"avg_rating"`
+	TotalReviews int     `bson:"total_reviews"`
+}
+
+type ratingBreakdownDoc struct {
+	Rating int `bson:"_id"`
+	Count  int `bson:"count"`
+}
+
+type topTagDoc struct {
+	Tag   string `bson:"_id"`
+	Count int    `bson:"count"`
+}
+
+type feedbackStatsDoc struct {
+	Summary         []feedbackStatsSummaryDoc `bson:"summary"`
+	RatingBreakdown []ratingBreakdownDoc      `bson:"rating_breakdown"`
+	TopTags         []topTagDoc               `bson:"top_tags"`
+}
+
+func (d feedbackStatsDoc) toModel() model.FeedbackStatsResponse {
+	summary := make([]model.FeedbackStatsSummary, 0, len(d.Summary))
+	for _, s := range d.Summary {
+		summary = append(summary, model.FeedbackStatsSummary{
+			EventID:      s.EventID,
+			AvgRating:    s.AvgRating,
+			TotalReviews: s.TotalReviews,
+		})
+	}
+
+	breakdown := make([]model.RatingBreakdownItem, 0, len(d.RatingBreakdown))
+	for _, b := range d.RatingBreakdown {
+		breakdown = append(breakdown, model.RatingBreakdownItem{
+			Rating: b.Rating,
+			Count:  b.Count,
+		})
+	}
+
+	topTags := make([]model.TopTagItem, 0, len(d.TopTags))
+	for _, t := range d.TopTags {
+		topTags = append(topTags, model.TopTagItem{
+			Tag:   t.Tag,
+			Count: t.Count,
+		})
+	}
+
+	return model.FeedbackStatsResponse{
+		Summary:         summary,
+		RatingBreakdown: breakdown,
+		TopTags:         topTags,
+	}
+}
+
 type FeedbackMongoRepository struct {
 	col *mongo.Collection
 }
@@ -121,7 +184,7 @@ func (r *FeedbackMongoRepository) EnsureIndexes(ctx context.Context) error {
 }
 
 func (r *FeedbackMongoRepository) Create(ctx context.Context, fb model.Feedback) (model.Feedback, error) {
-	now := time.Now().UTC()
+	now := nowUTC()
 	tags := fb.Tags
 	if tags == nil {
 		tags = []string{}
@@ -152,9 +215,14 @@ func (r *FeedbackMongoRepository) Create(ctx context.Context, fb model.Feedback)
 	return doc.toModel(), nil
 }
 
-func (r *FeedbackMongoRepository) FindByID(ctx context.Context, id bson.ObjectID) (model.Feedback, error) {
+func (r *FeedbackMongoRepository) FindByID(ctx context.Context, id string) (model.Feedback, error) {
+	oid, err := parseFeedbackID(id)
+	if err != nil {
+		return model.Feedback{}, err
+	}
+
 	var doc feedbackDocument
-	err := r.col.FindOne(ctx, bson.M{"_id": id}).Decode(&doc)
+	err = r.col.FindOne(ctx, bson.M{"_id": oid}).Decode(&doc)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			return model.Feedback{}, ErrNotFound
@@ -164,14 +232,18 @@ func (r *FeedbackMongoRepository) FindByID(ctx context.Context, id bson.ObjectID
 	return doc.toModel(), nil
 }
 
-func (r *FeedbackMongoRepository) ListBySessionCursor(ctx context.Context, sessionID int, afterID *bson.ObjectID, limit int) ([]model.Feedback, bool, error) {
+func (r *FeedbackMongoRepository) ListBySessionCursor(ctx context.Context, sessionID int, afterID string, limit int) ([]model.Feedback, bool, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
 
 	filter := bson.M{"session_id": sessionID}
-	if afterID != nil && !afterID.IsZero() {
-		filter["_id"] = bson.M{"$lt": *afterID}
+	if afterID != "" {
+		oid, err := parseFeedbackID(afterID)
+		if err != nil {
+			return nil, false, err
+		}
+		filter["_id"] = bson.M{"$lt": oid}
 	}
 
 	opts := options.Find().
@@ -203,9 +275,14 @@ func (r *FeedbackMongoRepository) ListBySessionCursor(ctx context.Context, sessi
 	return items, hasMore, nil
 }
 
-func (r *FeedbackMongoRepository) Update(ctx context.Context, id bson.ObjectID, req model.UpdateFeedbackRequest) (model.Feedback, error) {
+func (r *FeedbackMongoRepository) Update(ctx context.Context, id string, req model.UpdateFeedbackRequest) (model.Feedback, error) {
+	oid, err := parseFeedbackID(id)
+	if err != nil {
+		return model.Feedback{}, err
+	}
+
 	setFields := bson.M{
-		"updated_at": time.Now().UTC(),
+		"updated_at": nowUTC(),
 	}
 	if req.Rating != nil {
 		setFields["rating"] = *req.Rating
@@ -219,9 +296,9 @@ func (r *FeedbackMongoRepository) Update(ctx context.Context, id bson.ObjectID, 
 
 	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
 	var updated feedbackDocument
-	err := r.col.FindOneAndUpdate(
+	err = r.col.FindOneAndUpdate(
 		ctx,
-		bson.M{"_id": id},
+		bson.M{"_id": oid},
 		bson.M{"$set": setFields},
 		opts,
 	).Decode(&updated)
@@ -235,8 +312,13 @@ func (r *FeedbackMongoRepository) Update(ctx context.Context, id bson.ObjectID, 
 	return updated.toModel(), nil
 }
 
-func (r *FeedbackMongoRepository) Delete(ctx context.Context, id bson.ObjectID) error {
-	res, err := r.col.DeleteOne(ctx, bson.M{"_id": id})
+func (r *FeedbackMongoRepository) Delete(ctx context.Context, id string) error {
+	oid, err := parseFeedbackID(id)
+	if err != nil {
+		return err
+	}
+
+	res, err := r.col.DeleteOne(ctx, bson.M{"_id": oid})
 	if err != nil {
 		return fmt.Errorf("delete feedback: %w", err)
 	}
@@ -246,26 +328,32 @@ func (r *FeedbackMongoRepository) Delete(ctx context.Context, id bson.ObjectID) 
 	return nil
 }
 
-func (r *FeedbackMongoRepository) AddReply(ctx context.Context, id bson.ObjectID, reply model.FeedbackReply) (model.Feedback, error) {
+func (r *FeedbackMongoRepository) AddReply(ctx context.Context, id string, reply model.FeedbackReply) (model.Feedback, error) {
+	oid, err := parseFeedbackID(id)
+	if err != nil {
+		return model.Feedback{}, err
+	}
+
+	now := nowUTC()
 	replyDoc := replyDocument{
 		ReplyID:   bson.NewObjectID(),
 		StaffID:   reply.StaffID,
 		Message:   reply.Message,
-		CreatedAt: time.Now().UTC(),
+		CreatedAt: now,
 	}
 
 	filter := bson.M{
-		"_id": id,
+		"_id": oid,
 		fmt.Sprintf("replies.%d", MaxRepliesPerFeedback-1): bson.M{"$exists": false},
 	}
 	update := bson.M{
 		"$push": bson.M{"replies": replyDoc},
-		"$set":  bson.M{"updated_at": time.Now().UTC()},
+		"$set":  bson.M{"updated_at": now},
 	}
 
 	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
 	var updated feedbackDocument
-	err := r.col.FindOneAndUpdate(ctx, filter, update, opts).Decode(&updated)
+	err = r.col.FindOneAndUpdate(ctx, filter, update, opts).Decode(&updated)
 	if err == nil {
 		return updated.toModel(), nil
 	}
@@ -286,21 +374,26 @@ func (r *FeedbackMongoRepository) AddReply(ctx context.Context, id bson.ObjectID
 	return model.Feedback{}, ErrNotFound
 }
 
-func (r *FeedbackMongoRepository) AddHelpfulVote(ctx context.Context, id bson.ObjectID, voterUserID int) (model.Feedback, error) {
+func (r *FeedbackMongoRepository) AddHelpfulVote(ctx context.Context, id string, voterUserID int) (model.Feedback, error) {
+	oid, err := parseFeedbackID(id)
+	if err != nil {
+		return model.Feedback{}, err
+	}
+
 	filter := bson.M{
-		"_id":            id,
+		"_id":            oid,
 		"user_id":        bson.M{"$ne": voterUserID},
 		"voted_user_ids": bson.M{"$ne": voterUserID},
 	}
 	update := bson.M{
 		"$addToSet": bson.M{"voted_user_ids": voterUserID},
 		"$inc":      bson.M{"helpful_votes": 1},
-		"$set":      bson.M{"updated_at": time.Now().UTC()},
+		"$set":      bson.M{"updated_at": nowUTC()},
 	}
 
 	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
 	var updated feedbackDocument
-	err := r.col.FindOneAndUpdate(ctx, filter, update, opts).Decode(&updated)
+	err = r.col.FindOneAndUpdate(ctx, filter, update, opts).Decode(&updated)
 	if err == nil {
 		return updated.toModel(), nil
 	}
@@ -371,7 +464,7 @@ func (r *FeedbackMongoRepository) GetStats(ctx context.Context, eventID *int) (m
 	}
 	defer cursor.Close(ctx)
 
-	var results []model.FeedbackStatsResponse
+	var results []feedbackStatsDoc
 	if err := cursor.All(ctx, &results); err != nil {
 		return model.FeedbackStatsResponse{}, fmt.Errorf("decode statistik feedback: %w", err)
 	}
@@ -384,16 +477,5 @@ func (r *FeedbackMongoRepository) GetStats(ctx context.Context, eventID *int) (m
 		}, nil
 	}
 
-	stats := results[0]
-	if stats.Summary == nil {
-		stats.Summary = []model.FeedbackStatsSummary{}
-	}
-	if stats.RatingBreakdown == nil {
-		stats.RatingBreakdown = []model.RatingBreakdownItem{}
-	}
-	if stats.TopTags == nil {
-		stats.TopTags = []model.TopTagItem{}
-	}
-
-	return stats, nil
+	return results[0].toModel(), nil
 }

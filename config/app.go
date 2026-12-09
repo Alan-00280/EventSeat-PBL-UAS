@@ -10,30 +10,16 @@ import (
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/app/model"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/helper"
 	"github.com/Alan-00280/EventSeat-PBL-UAS.git/middleware"
-	"github.com/Alan-00280/EventSeat-PBL-UAS.git/routes"
+	"github.com/Alan-00280/EventSeat-PBL-UAS.git/route"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/recover"
-	"github.com/hibiken/asynq"
 )
 
 const (
 	MaxRequestBodySize = 1 * 1024 * 1024
 )
 
-type ErrorDetail struct {
-	Field   string `json:"field"`
-	Message string `json:"message"`
-}
-
-type ErrorResponse struct {
-	Success   bool          `json:"success"`
-	Code      string        `json:"code"`
-	Message   string        `json:"message"`
-	Fields    []ErrorDetail `json:"fields,omitempty"`
-	RequestID string        `json:"request_id"`
-}
-
-func NewFiberApp(env *Env, logger *slog.Logger, deps routes.Dependencies) *fiber.App {
+func NewApp(env *Env, logger *slog.Logger, deps route.Dependencies) *fiber.App {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -61,7 +47,7 @@ func NewFiberApp(env *Env, logger *slog.Logger, deps routes.Dependencies) *fiber
 	})
 
 	// App Routes
-	routes.Register(app, deps)
+	route.Register(app, deps)
 
 	// 404
 	app.Use(func(c *fiber.Ctx) error {
@@ -69,55 +55,6 @@ func NewFiberApp(env *Env, logger *slog.Logger, deps routes.Dependencies) *fiber
 	})
 
 	return app
-}
-
-func accessLoggerMiddleware(baseLogger *slog.Logger) fiber.Handler {
-	return func(c *fiber.Ctx) error {
-		start := time.Now()
-		reqID, _ := c.Locals("requestid").(string)
-
-		reqLogger := baseLogger.With(
-			slog.String("request_id", reqID),
-			slog.String("method", c.Method()),
-			slog.String("path", c.Path()),
-			slog.String("ip", c.IP()),
-		)
-		c.SetUserContext(WithLogger(c.UserContext(), reqLogger))
-
-		err := c.Next()
-
-		userID, _ := c.Locals("user_id").(string)
-		role, _ := c.Locals("role").(string)
-
-		status := resolveHTTPStatus(c, err)
-
-		reqLogger.Info("http_request",
-			slog.Int("status", status),
-			slog.Int64("latency_ms", time.Since(start).Milliseconds()),
-			slog.String("user_id", userID),
-			slog.String("role", role),
-		)
-
-		return err
-	}
-}
-
-func resolveHTTPStatus(c *fiber.Ctx, err error) int {
-	if err == nil {
-		return c.Response().StatusCode()
-	}
-
-	var appErr *model.AppError
-	if errors.As(err, &appErr) {
-		return appErr.StatusCode
-	}
-
-	var fiberErr *fiber.Error
-	if errors.As(err, &fiberErr) {
-		return fiberErr.Code
-	}
-
-	return http.StatusInternalServerError
 }
 
 func newErrorHandler(logger *slog.Logger) fiber.ErrorHandler {
@@ -222,20 +159,4 @@ func httpStatusToCode(status int) string {
 	default:
 		return "HTTP_ERROR"
 	}
-}
-
-func NewAsynqRedisOpt(env *Env) asynq.RedisClientOpt {
-	return asynq.RedisClientOpt{
-		Addr:     env.RedisAddr(),
-		Password: env.RedisPassword,
-		DB:       env.RedisDB,
-	}
-}
-
-func NewAsynqClient(env *Env) *asynq.Client {
-	return asynq.NewClient(NewAsynqRedisOpt(env))
-}
-
-func NewAsynqInspector(env *Env) *asynq.Inspector {
-	return asynq.NewInspector(NewAsynqRedisOpt(env))
 }

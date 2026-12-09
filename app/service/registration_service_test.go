@@ -154,7 +154,7 @@ func setupRegistrationTestApp(t *testing.T, repo *fakeRegistrationRepo) (*fiber.
 	t.Helper()
 	jwtMgr := helper.NewJWTManager("test-secret-key-min-32-chars-long!", "eventseat-test", 15*time.Minute)
 	perms := newPhase4TestPermissions()
-	svc := service.NewRegistrationService(repo, perms, newTestValidator(t))
+	svc := service.NewRegistrationService(repo, perms, newTestValidator(t), nil)
 
 	app := fiber.New(fiber.Config{ErrorHandler: newTestErrorHandler()})
 	api := app.Group("/api/v1")

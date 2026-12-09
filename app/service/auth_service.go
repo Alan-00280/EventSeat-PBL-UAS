@@ -28,6 +28,7 @@ type AuthService struct {
 	refreshTTL    time.Duration
 	appValidator  *helper.AppValidator
 	permissionSet *helper.PermissionSet
+	activityLogs  repository.ActivityLogRepository
 }
 
 func NewAuthService(
@@ -36,24 +37,37 @@ func NewAuthService(
 	jwt *helper.JWTManager,
 	refreshTTL time.Duration,
 	appValidator *helper.AppValidator,
+	permissionSet *helper.PermissionSet,
+	activityLogs repository.ActivityLogRepository,
 ) *AuthService {
 	return &AuthService{
-		users:        users,
-		tokens:       tokens,
-		jwt:          jwt,
-		refreshTTL:   refreshTTL,
-		appValidator: appValidator,
+		users:         users,
+		tokens:        tokens,
+		jwt:           jwt,
+		refreshTTL:    refreshTTL,
+		appValidator:  appValidator,
+		permissionSet: permissionSet,
+		activityLogs:  activityLogs,
 	}
 }
 
 const refreshTokenByte = 32
 
-// --- METHODS ---
-// func (s *AuthService) Register() error :
+// Register godoc
 //
-//	 POST /auth/register
-//		ambil ctx, check body JSON pakai c.BodyParser, trimspace username email, check validasi, hash password, panggil s.users.Create(), kembalikan helper.Created
+// @Summary      Registrasi akun peserta baru
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        body  body      model.RegisterReq  true  "Payload registrasi akun"
+// @Success      201   {object}  model.WebResponse{data=model.User}
+// @Header       201   {string}  Location  "URL resource user baru"
+// @Failure      400   {object}  model.ErrorResponse  "BAD_REQUEST_AUTHENTICATION"
+// @Failure      409   {object}  model.ErrorResponse  "CONFLICT"
+// @Failure      422   {object}  model.ErrorResponse  "VALIDATION_ERROR"
+// @Router       /auth/register [post]
 func (s *AuthService) Register(c *fiber.Ctx) error {
+	startedAt := time.Now()
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
@@ -90,14 +104,29 @@ func (s *AuthService) Register(c *fiber.Ctx) error {
 		return helper.ErrInternal(err)
 	}
 
+	helper.RecordActivity(s.activityLogs, c, user.ID, model.ActivityActionRegister, map[string]any{
+		"username": user.Username,
+	}, startedAt)
+
 	return helper.Created(c, "user berhasil didaftarkan", user, "/api/v1/users/"+strconv.Itoa(user.ID))
 }
 
-// func (s *AuthService) Login() error :
+// Login godoc
 //
-//	 POST /auth/loign
-//		ambil ctx, cek body JSON, validasi, panggil s.users.FindByUsername(), helper.VerifyPassword, check is active, buat token pair, kembalikan helper.Success bersama token pair
+// @Summary      Login pengguna
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        body  body      model.LoginReq  true  "Kredensial login"
+// @Success      200   {object}  model.WebResponse{data=model.TokenPair}
+// @Failure      400   {object}  model.ErrorResponse  "BAD_REQUEST_AUTHENTICATION"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Failure      403   {object}  model.ErrorResponse  "FORBIDDEN"
+// @Failure      422   {object}  model.ErrorResponse  "VALIDATION_ERROR"
+// @Failure      429   {object}  model.ErrorResponse  "RATE_LIMIT_EXCEEDED"
+// @Router       /auth/login [post]
 func (s *AuthService) Login(c *fiber.Ctx) error {
+	startedAt := time.Now()
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
@@ -131,13 +160,24 @@ func (s *AuthService) Login(c *fiber.Ctx) error {
 		return helper.ErrInternal(err)
 	}
 
+	helper.RecordActivity(s.activityLogs, c, user.ID, model.ActivityActionLogin, map[string]any{
+		"username": user.Username,
+	}, startedAt)
+
 	return helper.Success(c, "login berhasil", pair)
 }
 
-// func (s *AuthService) Refresh() error :
+// Refresh godoc
 //
-//	 POST /auth/refresh
-//		ambil ctx, cek body JSON, cek string token, panggil findActive() pakai token, ambil user, Revoke(), issueTokenPair(), return helper.Success
+// @Summary      Rotasi refresh token
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        body  body      model.RefreshReq  true  "Refresh token aktif"
+// @Success      200   {object}  model.WebResponse{data=model.TokenPair}
+// @Failure      400   {object}  model.ErrorResponse  "BAD_REQUEST_AUTHENTICATION"
+// @Failure      401   {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Router       /auth/refresh [post]
 func (s *AuthService) Refresh(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
@@ -174,10 +214,16 @@ func (s *AuthService) Refresh(c *fiber.Ctx) error {
 	return helper.Success(c, "berhasil membuat token baru", pair)
 }
 
-// func (s *AuthService) Logout() error :
+// Logout godoc
 //
-//	 POST /auth/logout
-//		ambil ctx, cek body JSON, cek refreshToken, Revoke Token, return helper.Success
+// @Summary      Logout dan cabut refresh token
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        body  body      model.RefreshReq  true  "Refresh token yang dicabut"
+// @Success      200   {object}  model.WebResponse
+// @Failure      400   {object}  model.ErrorResponse  "BAD_REQUEST_AUTHENTICATION"
+// @Router       /auth/logout [post]
 func (s *AuthService) Logout(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
@@ -194,10 +240,15 @@ func (s *AuthService) Logout(c *fiber.Ctx) error {
 	return helper.Success(c, "berhasil logout", nil)
 }
 
-// func (s *AuthService)  Me() error :
+// Me godoc
 //
-//	 GET /auth/me
-//		ambil ctx, ambil current user pakai helper function, return helper.success dengan user
+// @Summary      Profil pengguna login beserta daftar permission
+// @Tags         auth
+// @Produce      json
+// @Success      200  {object}  model.WebResponse{data=model.MeResponse}
+// @Failure      401  {object}  model.ErrorResponse  "UNAUTHORIZED"
+// @Security     BearerAuth
+// @Router       /auth/me [get]
 func (s *AuthService) Me(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
@@ -212,9 +263,9 @@ func (s *AuthService) Me(c *fiber.Ctx) error {
 		return helper.ErrUnauthorized("user tidak ditemukan")
 	}
 
-	return helper.Success(c, "user berhasil ditemukan", fiber.Map{
-		"user": user,
-		// "permissions": ISI PERMISSION YANG DIMILIKI,
+	return helper.Success(c, "user berhasil ditemukan", model.MeResponse{
+		User:        user,
+		Permissions: s.permissionSet.PermissionsForRole(user.Role),
 	})
 }
 

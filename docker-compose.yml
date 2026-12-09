@@ -1,0 +1,109 @@
+x-app: &app
+  build:
+    context: .
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  environment:
+    APP_NAME: ${APP_NAME:-EventSeat API}
+    APP_ENV: ${APP_ENV:-production}
+    APP_HOST: 0.0.0.0
+    APP_PORT: 3000
+    ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8080}
+    SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+    DB_HOST: postgres
+    DB_PORT: 5432
+    DB_USER: ${DB_USER:-postgres}
+    DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi}
+    DB_NAME: ${DB_NAME:-backend_event_seat}
+    DB_SSLMODE: disable
+    DB_MAX_CONNS: ${DB_MAX_CONNS:-20}
+    DB_MIN_CONNS: ${DB_MIN_CONNS:-5}
+    MONGO_URI: mongodb://mongo:27017
+    MONGO_DB_NAME: ${MONGO_DB_NAME:-eventseat}
+    REDIS_HOST: redis
+    REDIS_PORT: 6379
+    REDIS_ADDR: redis:6379
+    REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    REDIS_DB: ${REDIS_DB:-0}
+    WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
+    RELAY_INTERVAL_MS: ${RELAY_INTERVAL_MS:-1000}
+    RELAY_BATCH: ${RELAY_BATCH:-100}
+    MAILER_DELAY_MS: ${MAILER_DELAY_MS:-1500}
+    MAILER_FAIL_EVERY: ${MAILER_FAIL_EVERY:-0}
+    JWT_SECRET: ${JWT_SECRET:?JWT_SECRET wajib diisi minimal 32 karakter}
+    JWT_ISSUER: ${JWT_ISSUER:-backend-event-seat}
+    JWT_ACCESS_TTL_MINUTES: ${JWT_ACCESS_TTL_MINUTES:-15m}
+    JWT_REFRESH_TTL_DAYS: ${JWT_REFRESH_TTL_DAYS:-7}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi}
+      POSTGRES_DB: ${DB_NAME:-backend_event_seat}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    <<: *app
+    command: ["-role=api"]
+    ports:
+      - "8080:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  worker:
+    <<: *app
+    command: ["-role=worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  mongodata:
+  redisdata:

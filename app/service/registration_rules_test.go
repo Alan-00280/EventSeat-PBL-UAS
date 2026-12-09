@@ -24,9 +24,9 @@ func assertAppError(t *testing.T, err error, wantStatus int, wantCode string) {
 }
 
 func TestValidateRegistrationEligibility(t *testing.T) {
-	t.Run("sukses saat event open, kuota tersedia, dan belum terdaftar", func(t *testing.T) {
-		if err := ValidateRegistrationEligibility(model.EventStatusOpen, 10, false); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+	t.Run("sukses tepat di batas 1 kursi tersisa", func(t *testing.T) {
+		if err := ValidateRegistrationEligibility(model.EventStatusOpen, 1, false); err != nil {
+			t.Fatalf("unexpected error pada batas 1 kursi: %v", err)
 		}
 	})
 
